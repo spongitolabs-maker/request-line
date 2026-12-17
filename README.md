@@ -46,4 +46,4 @@ No spamming: one request every 15 seconds per person, enforced by the database, 
 
 ## Notes
 - The Firebase web config in `config.js` is meant to be public. The rules are what protect the data: guests can only add requests, only DJs can change or remove anything.
-- Spotify can't stream inside Serato (Spotify left DJ apps in 2020), so the playlist is a shared list the DJs pull from, not a live source in Serato.
+- Spotify streams inside Serato DJ Pro, Lite and iOS with Spotify Premium (back since Sept 2025), so the request playlist shows up in Serato for the DJs.

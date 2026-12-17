@@ -1,0 +1,52 @@
+{
+  "rules": {
+    "current": {
+      ".read": true,
+      ".write": "auth != null && root.child('djs').child(auth.uid).exists()"
+    },
+    "djs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "events": {
+      "$ev": {
+        "settings": {
+          ".read": true,
+          ".write": "auth != null && root.child('djs').child(auth.uid).exists()"
+        },
+        "songs": {
+          ".read": true,
+          "$song": {
+            "info": {
+              ".write": "auth != null && !data.exists() && root.child('events').child($ev).child('settings/open').val() === true",
+              ".validate": "$song.length <= 120 && newData.hasChildren(['title', 'artist', 'firstAt']) && newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('title').val().length <= 80 && newData.child('artist').isString() && newData.child('artist').val().length > 0 && newData.child('artist').val().length <= 80 && newData.child('firstAt').val() === now && (!newData.child('firstName').exists() || (newData.child('firstName').isString() && newData.child('firstName').val().length <= 30))"
+            },
+            "state": {
+              ".write": "auth != null && root.child('djs').child(auth.uid).exists()"
+            }
+          }
+        },
+        "votes": {
+          ".read": true,
+          "$song": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('events').child($ev).child('settings/open').val() === true",
+              ".validate": "newData.val() === now && newData.parent().parent().parent().child('users').child($uid).child('last').val() === now && newData.parent().parent().parent().child('songs').child($song).child('info').exists()"
+            }
+          }
+        },
+        "users": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            "last": {
+              ".write": "auth != null && auth.uid === $uid",
+              ".validate": "newData.val() === now && (!data.exists() || now - data.val() > 15000)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

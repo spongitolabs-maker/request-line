@@ -2,409 +2,141 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chief Kivv Song Requests</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Request Line</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #f5f5f5;
-      color: #1a1a1a;
-      padding: 20px;
-    }
-    .container { max-width: 600px; margin: 0 auto; }
-    .header { text-align: center; margin-bottom: 2rem; }
-    .header h1 { font-size: 24px; margin-bottom: 4px; }
-    .header p { font-size: 14px; color: #666; }
-    .request-board { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; }
-    .tabs { display: flex; border-bottom: 1px solid #e0e0e0; }
-    .tab-btn { flex: 1; padding: 14px; background: none; border: none; cursor: pointer; font-size: 14px; font-weight: 500; color: #666; border-bottom: 2px solid transparent; transition: all 0.2s; }
-    .tab-btn:hover { background: #fafafa; }
-    .tab-btn.active { color: #000; border-bottom-color: #000; }
-    .tab-content { display: none; padding: 20px; }
-    .tab-content.active { display: block; }
-    .form-group { margin-bottom: 16px; }
-    .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-    .form-group input, .form-group textarea { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #ddd; border-radius: 6px; font-family: inherit; }
-    .form-group input:focus, .form-group textarea:focus { outline: none; border-color: #000; }
-    .form-type-toggle { display: flex; gap: 8px; margin-bottom: 16px; }
-    .form-type-btn { flex: 1; padding: 10px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; color: #666; transition: all 0.2s; }
-    .form-type-btn.active { background: #000; color: white; border-color: #000; }
-    .submit-btn { width: 100%; padding: 12px; background: #000; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
-    .submit-btn:hover { background: #333; }
-    .submit-btn:disabled { background: #999; cursor: not-allowed; }
-    .requests-list { display: flex; flex-direction: column; gap: 12px; }
-    .request-card { background: #f9f9f9; border: 1px solid #e0e0e0; border-radius: 6px; padding: 12px; }
-    .request-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
-    .request-title { font-weight: 500; font-size: 14px; flex: 1; word-break: break-word; }
-    .request-time { font-size: 12px; color: #999; white-space: nowrap; margin-left: 8px; }
-    .request-details { font-size: 13px; color: #666; line-height: 1.5; }
-    .request-link { color: #0066cc; text-decoration: none; word-break: break-all; }
-    .empty-state { text-align: center; padding: 2rem 1rem; color: #999; }
-    .qr-container { text-align: center; padding: 1rem 0; }
-    .qr-container canvas { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
-    .share-section { background: #f9f9f9; border: 1px solid #e0e0e0; border-radius: 6px; padding: 12px; margin-top: 12px; }
-    .share-url { font-size: 12px; word-break: break-all; color: #666; padding: 8px; background: white; border-radius: 6px; border: 1px solid #ddd; font-family: monospace; margin-bottom: 8px; }
-    .copy-btn, .clear-btn { padding: 8px 12px; background: white; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; margin-right: 8px; }
-    .copy-btn:hover { background: #f5f5f5; }
-    .clear-btn { color: #d32f2f; margin-right: 0; margin-top: 8px; }
-    .clear-btn:hover { background: #fee; }
-    .count-badge { background: #f0f0f0; color: #333; font-size: 12px; padding: 2px 8px; border-radius: 12px; margin-left: 4px; }
-    .status { font-size: 12px; color: #999; margin-top: 8px; }
-    .instagram-cta {
-      display: none;
-      margin-top: 12px;
-      text-align: center;
-      padding: 12px;
-      background: #f9f9f9;
-      border: 1px solid #e0e0e0;
-      border-radius: 6px;
-    }
-    .instagram-cta.show { display: block; }
-    .instagram-link {
-      display: inline-block;
-      margin-top: 6px;
-      color: #000;
-      font-weight: 600;
-      text-decoration: none;
-      font-size: 13px;
-    }
-    .instagram-link:hover { text-decoration: underline; }
-    @media (max-width: 600px) {
-      .header h1 { font-size: 20px; }
-      .tab-btn { font-size: 12px; padding: 12px; }
-    }
-  </style>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>🎵 Song Requests</h1>
-      <p>Submit your song request for Chief Kivv</p>
-    </div>
+  <main class="wrap">
+    <header>
+      <div class="brand">JPM · Just Play Music</div>
+      <h1>The Request <em>Line</em></h1>
+      <p class="tagline">We play what you want, and what we wanna play.</p>
+    </header>
 
-    <div class="request-board">
-      <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('submit', this)">Submit request</button>
-        <button class="tab-btn" onclick="switchTab('view', this)">View requests <span class="count-badge" id="count">0</span></button>
-        <button class="tab-btn" onclick="switchTab('share', this)">Share</button>
+    <div id="app"><div class="notice">Connecting…</div></div>
+
+    <section class="card">
+      <h2>How it works</h2>
+      <p class="muted" style="margin:0">Every request counts once per person. The more people who want a song, the sooner it plays.</p>
+      <div class="ladder">
+        <div><b>1</b><span>Suggestion</span></div>
+        <div><b>5</b><span>The DJ is considering it</span></div>
+        <div><b>7</b><span>The DJ has to play it</span></div>
+        <div><b>10</b><span>Played within 2 minutes</span></div>
+        <div><b>25</b><span>Run it back</span></div>
+        <div><b>50</b><span>Money pull up</span></div>
       </div>
+      <p class="muted" style="margin:0;font-size:13px">No spamming: one request every few seconds.</p>
+    </section>
+  </main>
 
-      <div id="submit" class="tab-content active">
-        <form onsubmit="handleSubmit(event)">
-          <div class="form-type-toggle">
-            <button type="button" class="form-type-btn active" onclick="setFormType('link', this)">YouTube link</button>
-            <button type="button" class="form-type-btn" onclick="setFormType('manual', this)">Title & artist</button>
-          </div>
+<script>
+(function () {
+  const { h } = RL;
+  const app = document.getElementById("app");
+  if (!RL.init()) { RL.notSetUp(app); return; }
 
-          <div id="link-form">
-            <div class="form-group">
-              <label for="youtube">YouTube link</label>
-              <input type="url" id="youtube" placeholder="https://youtube.com/watch?v=...">
-            </div>
-          </div>
+  let uid = null, night = null, board = { settings: {}, songs: [] }, stop = null, lastSent = 0;
+  const cooldown = (RL.config.cooldownSeconds || 15) * 1000;
 
-          <div id="manual-form" style="display: none;">
-            <div class="form-group">
-              <label for="song-title">Song title</label>
-              <input type="text" id="song-title" placeholder="e.g. Levitating">
-            </div>
-            <div class="form-group">
-              <label for="artist">Artist</label>
-              <input type="text" id="artist" placeholder="e.g. Dua Lipa">
-            </div>
-          </div>
+  // Form (built once so typing isn't lost on live updates)
+  const title = h("input", { id: "title", maxlength: "80", autocomplete: "off", placeholder: "e.g. Gal Dem Sugar" });
+  const artist = h("input", { id: "artist", maxlength: "80", autocomplete: "off", placeholder: "e.g. Machel Montano" });
+  const name = h("input", { id: "name", maxlength: "30", autocomplete: "nickname", placeholder: "For the shout-out" });
+  try { name.value = localStorage.getItem("rl-name") || ""; } catch (e) {}
+  const status = h("div", { class: "status", role: "status" });
+  const sendBtn = h("button", { class: "primary", type: "submit" }, "Send request");
+  const cta = h("div", { class: "cta", hidden: true },
+    "Follow ", h("a", { href: "https://instagram.com/" + RL.config.instagram, target: "_blank", rel: "noopener" }, "@" + RL.config.instagram),
+    " for the clips.");
+  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); send(title.value, artist.value); } },
+    h("h2", {}, "Request a song"),
+    h("label", { for: "title" }, "Song", title),
+    h("label", { for: "artist" }, "Artist", artist),
+    h("label", { for: "name" }, "Your name (optional)", name),
+    sendBtn, status, cta);
+  const closed = h("div", { class: "notice", hidden: true }, h("b", {}, "Requests are closed right now."), " They open before the party and stay open all night.");
+  const listTitle = h("h2", {}, "Top requests");
+  const list = h("div", { class: "list" });
+  const listCard = h("section", { class: "card" }, listTitle, h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Want one of these too? Tap “Me too” to add your request."), list);
 
-          <div class="form-group">
-            <label for="name">Your name (optional)</label>
-            <input type="text" id="name" placeholder="Who's requesting this?">
-          </div>
+  function say(msg, kind) { status.textContent = msg; status.className = "status " + (kind || ""); }
 
-          <button type="submit" class="submit-btn">Submit request</button>
-          <div class="status" id="submit-status"></div>
-          <div class="instagram-cta" id="instagram-cta">
-            <a class="instagram-link" href="https://www.instagram.com/chief_kivv/" target="_blank" rel="noopener noreferrer">
-              Follow @chief_kivv on Instagram →
-            </a>
-          </div>
-        </form>
-      </div>
+  async function send(t, a, isMeToo) {
+    t = String(t || "").trim(); a = String(a || "").trim();
+    if (!t || !a) return say("Add the song and the artist.", "err");
+    if (!uid || !night) return say("Still connecting. Try again in a second.", "err");
+    if (!board.settings.open) return say("Requests are closed right now.", "err");
+    const wait = Math.ceil((lastSent + cooldown - Date.now()) / 1000);
+    if (wait > 0) return say("Slow down: you can send another request in " + wait + "s.", "err");
+    const key = RL.songKey(t, a);
+    if (!key) return say("That song name didn't work. Try typing it differently.", "err");
+    const existing = board.songs.find((s) => s.key === key);
+    if (existing && existing.voters[uid]) return say("You already requested this one. Get your people to add to it.", "err");
 
-      <div id="view" class="tab-content">
-        <div style="margin-bottom: 1rem;">
-          <h3 style="font-size: 14px; margin-bottom: 12px;">Incoming requests</h3>
-          <div class="requests-list" id="requests-list">
-            <div class="empty-state">No requests yet. Share the link to get started.</div>
-          </div>
-        </div>
-      </div>
+    const nm = name.value.trim().slice(0, 30);
+    try { localStorage.setItem("rl-name", nm); } catch (e) {}
+    const base = "events/" + night + "/";
+    const up = {};
+    up[base + "votes/" + key + "/" + uid] = RL.TS;
+    up[base + "users/" + uid + "/last"] = RL.TS;
+    const info = { title: t.slice(0, 80), artist: a.slice(0, 80), firstAt: RL.TS };
+    if (nm) info.firstName = nm;
 
-      <div id="share" class="tab-content">
-        <div style="margin-bottom: 1.5rem;">
-          <h3 style="font-size: 14px; margin-bottom: 12px;">QR code</h3>
-          <div class="qr-container" id="qr-code"></div>
-        </div>
-
-        <div class="share-section">
-          <h3 style="font-size: 14px; margin-bottom: 12px;">Share link</h3>
-          <div class="share-url" id="share-url"></div>
-          <button class="copy-btn" onclick="copyLink()">📋 Copy link</button>
-          <button class="clear-btn" onclick="clearAllRequests()">🗑️ Clear requests</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let formType = 'link';
-    let db;
-    let requestsRef;
-    let firebaseReady = false;
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyBs6qtvPEOUjPdOTnKjymdI0lSvnMrGUZM",
-      authDomain: "song-request-a0ce5.firebaseapp.com",
-      projectId: "song-request-a0ce5",
-      databaseURL: "https://song-request-a0ce5-default-rtdb.firebaseio.com",
-      storageBucket: "song-request-a0ce5.firebasestorage.app",
-      messagingSenderId: "1097015766825",
-      appId: "1:1097015766825:web:954684dec179c9427c1138",
-      measurementId: "G-D244MH12RG"
-    };
-
-    // Initialize Firebase
-    function initFirebase() {
-      if (typeof firebase === 'undefined') {
-        console.error('Firebase SDK failed to load.');
-        const statusEl = document.getElementById('submit-status');
-        statusEl.textContent = 'Database unavailable. Please refresh the page.';
-        statusEl.style.color = '#d32f2f';
-        return;
+    sendBtn.disabled = true; say("Sending…");
+    try {
+      const hasInfo = (await RL.db.ref(base + "songs/" + key + "/info").once("value")).exists();
+      if (!hasInfo) up[base + "songs/" + key + "/info"] = info;
+      try { await RL.db.ref().update(up); }
+      catch (e) {
+        if (hasInfo) throw e;
+        delete up[base + "songs/" + key + "/info"]; // someone else added it at the same moment
+        await RL.db.ref().update(up);
       }
+      lastSent = Date.now();
+      if (!isMeToo) { title.value = ""; artist.value = ""; }
+      const count = ((existing && existing.count) || 0) + 1;
+      const next = RL.nextTier(count);
+      say("Request in. " + count + (count === 1 ? " person wants" : " people want") + " it." + (next ? " " + (next.n - count) + " more to “" + next.label + "”." : ""), "ok");
+      cta.hidden = false;
+    } catch (e) {
+      say("Couldn't send that. Wait a few seconds and try again.", "err");
+    } finally { sendBtn.disabled = false; }
+  }
 
-      try {
-        if (!firebase.apps.length) {
-          firebase.initializeApp(firebaseConfig);
-        }
+  function render() {
+    closed.hidden = !!board.settings.open;
+    form.hidden = !board.settings.open;
+    const songs = board.songs.filter((s) => !s.state.hidden && !s.state.played).slice(0, 15);
+    list.replaceChildren(...(songs.length ? songs.map((s) => {
+      const t = RL.tier(s.count);
+      const mine = uid && s.voters[uid];
+      return h("div", { class: "song" },
+        h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
+        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => send(s.title, s.artist, true) }, mine ? "Requested" : "Me too"),
+        h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })),
+        h("div", { class: "meta" }, h("span", { class: "count" }, s.count + (s.count === 1 ? " request" : " requests")), t && h("span", { class: "tag " + t.cls }, t.label)));
+    }) : [h("p", { class: "muted", style: "margin:0" }, "No requests yet. Be the first.")]));
+  }
 
-        db = firebase.database();
-        requestsRef = db.ref('requests');
-        firebaseReady = true;
+  app.replaceChildren(closed, form, listCard);
 
-        console.log('Firebase initialized successfully');
-        console.log('Database URL:', firebaseConfig.databaseURL);
-
-        requestsRef.on('value', (snapshot) => {
-          console.log('Firebase update received:', snapshot.val());
-          updateCountFromSnapshot(snapshot);
-          renderRequestsFromSnapshot(snapshot);
-        }, (error) => {
-          console.error('Firebase read error:', error);
-          firebaseReady = false;
-          const statusEl = document.getElementById('submit-status');
-          statusEl.textContent = 'Database connection error. Check Firebase rules and try again.';
-          statusEl.style.color = '#d32f2f';
-        });
-
-        updateCount();
-      } catch (error) {
-        console.error('Firebase initialization error:', error);
-        firebaseReady = false;
-        const statusEl = document.getElementById('submit-status');
-        statusEl.textContent = 'Firebase initialization failed: ' + error.message;
-        statusEl.style.color = '#d32f2f';
-      }
-    }
-
-    // Start initialization when page loads
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initFirebase);
-    } else {
-      initFirebase();
-    }
-
-    function switchTab(tabName, btn) {
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-      document.getElementById(tabName).classList.add('active');
-      btn.classList.add('active');
-      if (tabName === 'share') generateQR();
-      if (tabName === 'view') renderRequests();
-    }
-
-    function setFormType(type, btn) {
-      formType = type;
-      document.querySelectorAll('.form-type-btn').forEach(el => el.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById('link-form').style.display = type === 'link' ? 'block' : 'none';
-      document.getElementById('manual-form').style.display = type === 'manual' ? 'block' : 'none';
-    }
-
-    function handleSubmit(e) {
-      e.preventDefault();
-      
-      if (!firebaseReady || !requestsRef) {
-        alert('Database is still connecting. Please wait a moment and try again.');
-        return;
-      }
-
-      const statusEl = document.getElementById('submit-status');
-      statusEl.textContent = 'Submitting...';
-      statusEl.style.color = '#666';
-
-      if (formType === 'link') {
-        const youtube = document.getElementById('youtube').value.trim();
-        if (!youtube) {
-          alert('Please enter a YouTube link');
-          statusEl.textContent = '';
-          return;
-        }
-      } else {
-        const title = document.getElementById('song-title').value.trim();
-        const artist = document.getElementById('artist').value.trim();
-        if (!title || !artist) {
-          alert('Please enter both song title and artist');
-          statusEl.textContent = '';
-          return;
-        }
-      }
-      
-      const submitBtn = e.target.querySelector('.submit-btn');
-      submitBtn.disabled = true;
-
-      const request = {
-        id: Date.now(),
-        timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-        name: document.getElementById('name').value || 'Anonymous',
-        type: formType
-      };
-
-      if (formType === 'link') {
-        request.youtube = document.getElementById('youtube').value;
-        request.display = request.youtube;
-      } else {
-        request.title = document.getElementById('song-title').value;
-        request.artist = document.getElementById('artist').value;
-        request.display = `${request.title} - ${request.artist}`;
-      }
-
-      console.log('Submitting request:', request);
-
-      requestsRef.child(request.id).set(request).then(() => {
-        console.log('Request submitted successfully');
-        e.target.reset();
-        submitBtn.disabled = false;
-        statusEl.textContent = '✓ Request submitted!';
-        document.getElementById('instagram-cta').classList.add('show');
-        statusEl.style.color = '#28a745';
-        setTimeout(() => {
-          statusEl.textContent = '';
-        }, 2000);
-      }).catch((error) => {
-        console.error('Firebase write error:', error);
-        submitBtn.disabled = false;
-        alert('Error submitting request: ' + error.message);
-        statusEl.textContent = 'Error: ' + error.message;
-        statusEl.style.color = '#d32f2f';
-      });
-    }
-
-    function renderRequests() {
-      if (!requestsRef) return;
-
-      requestsRef.once('value').then((snapshot) => {
-        renderRequestsFromSnapshot(snapshot);
-      }).catch((error) => {
-        console.error('Firebase render error:', error);
-      });
-    }
-
-    function renderRequestsFromSnapshot(snapshot) {
-      const container = document.getElementById('requests-list');
-
-      if (!snapshot.exists()) {
-        container.innerHTML = '<div class="empty-state">No requests yet.</div>';
-        return;
-      }
-
-      const requests = [];
-      snapshot.forEach((childSnapshot) => {
-        requests.unshift(childSnapshot.val());
-      });
-
-      container.innerHTML = requests.map(req => `
-        <div class="request-card">
-          <div class="request-header">
-            <div class="request-title">${escapeHtml(req.display || '')}</div>
-            <div class="request-time">${escapeHtml(req.timestamp || '')}</div>
-          </div>
-          <div class="request-details">
-            Requested by <strong>${escapeHtml(req.name || 'Anonymous')}</strong>
-            ${req.type === 'link' && req.youtube ? `<br><a href="${escapeHtml(req.youtube)}" target="_blank" rel="noopener noreferrer" class="request-link">${escapeHtml(req.youtube.substring(0, 50))}...</a>` : ''}
-          </div>
-        </div>
-      `).join('');
-    }
-
-    function updateCount() {
-      if (!requestsRef) return;
-
-      requestsRef.once('value').then((snapshot) => {
-        updateCountFromSnapshot(snapshot);
-      }).catch((error) => {
-        console.error('Firebase count error:', error);
-      });
-    }
-
-    function updateCountFromSnapshot(snapshot) {
-      const count = snapshot.exists() ? snapshot.numChildren() : 0;
-      document.getElementById('count').textContent = count;
-    }
-
-    function generateQR() {
-      const container = document.getElementById('qr-code');
-      container.innerHTML = '';
-      const url = window.location.href;
-      new QRCode(container, { text: url, width: 200, height: 200 });
-      document.getElementById('share-url').textContent = url;
-    }
-
-    function copyLink() {
-      const url = document.getElementById('share-url').textContent;
-      const btn = document.querySelector('.copy-btn');
-      navigator.clipboard.writeText(url).then(() => {
-        const oldText = btn.textContent;
-        btn.textContent = '✓ Copied!';
-        setTimeout(() => { btn.textContent = oldText; }, 2000);
-      });
-    }
-
-    function clearAllRequests() {
-      if (!firebaseReady || !requestsRef) {
-        alert('Database is not connected. Please refresh the page and try again.');
-        return;
-      }
-
-      if (confirm('Clear all requests? This cannot be undone.')) {
-        requestsRef.remove().then(() => {
-          updateCount();
-          renderRequests();
-          alert('Requests cleared.');
-        }).catch((error) => {
-          console.error('Firebase clear error:', error);
-          alert('Error clearing requests: ' + error.message);
-        });
-      }
-    }
-
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
-    }
-  </script>
+  RL.auth.signInAnonymously().catch(() => say("Couldn't connect. Refresh the page.", "err"));
+  RL.auth.onAuthStateChanged((u) => { uid = u ? u.uid : null; render(); });
+  RL.watchCurrent((ev) => {
+    if (stop) stop();
+    night = ev;
+    if (!ev) { board = { settings: {}, songs: [] }; render(); return; }
+    stop = RL.watchNight(ev, (b) => { board = b; render(); });
+  });
+})();
+</script>
 </body>
 </html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>The Request Line · DJ</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <style>
+    .wrap { max-width: 900px; }
+    .song.must { border-color: var(--gold); }
+    .song.now { border-color: var(--red); background: #2a1514; }
+    .song.done { opacity: .5; }
+    .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .timer { font: 500 13px var(--mono); color: #ff8a80; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">JPM · DJ console</div>
+      <h1>The Request <em>Line</em></h1>
+    </header>
+    <div id="app"><div class="notice">Connecting…</div></div>
+  </main>
+<script>
+(function () {
+  const { h } = RL;
+  const app = document.getElementById("app");
+  if (!RL.init()) { RL.notSetUp(app); return; }
+
+  let user = null, night = null, board = { settings: {}, songs: [] }, stop = null, showDone = false;
+  const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+  // ---------- sign in ----------
+  const email = h("input", { id: "email", type: "email", autocomplete: "username" });
+  const pass = h("input", { id: "pass", type: "password", autocomplete: "current-password" });
+  const signStatus = h("div", { class: "status" });
+  const signIn = h("form", { class: "card", onsubmit: async (e) => {
+      e.preventDefault(); signStatus.textContent = "Signing in…"; signStatus.className = "status";
+      try { await RL.auth.signInWithEmailAndPassword(email.value.trim(), pass.value); }
+      catch (err) { signStatus.textContent = "Couldn't sign in. Check the email and password."; signStatus.className = "status err"; }
+    } },
+    h("h2", {}, "DJ sign in"), h("label", { for: "email" }, "Email", email), h("label", { for: "pass" }, "Password", pass),
+    h("button", { class: "primary", type: "submit" }, "Sign in"), signStatus);
+
+  // ---------- night controls ----------
+  const nightName = h("input", { id: "night-name", placeholder: "e.g. Request Line · Erzulie · Apr 11", maxlength: "60" });
+  const nightInfo = h("div", { class: "muted" });
+  const openBtn = h("button", { onclick: () => RL.db.ref("events/" + night + "/settings/open").set(!board.settings.open) });
+  const controls = h("section", { class: "card" },
+    h("h2", {}, "Tonight"), nightInfo,
+    h("div", { class: "row" }, openBtn,
+      h("a", { href: "screen.html", target: "_blank", rel: "noopener" }, h("button", { type: "button" }, "Open venue screen")),
+      h("a", { href: "./", target: "_blank", rel: "noopener" }, h("button", { type: "button" }, "Open guest page"))),
+    h("div", { class: "row" }, h("div", { class: "grow" }, nightName),
+      h("button", { onclick: startNight }, "Start a new night")),
+    h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Starting a new night gives guests an empty list. Past nights stay saved in the database."));
+
+  async function startNight() {
+    const nm = nightName.value.trim() || ("Request Line · " + new Date().toLocaleDateString());
+    const id = new Date().toISOString().slice(0, 10) + "-" + Math.random().toString(36).slice(2, 6);
+    await RL.db.ref("events/" + id + "/settings").set({ name: nm, open: false, createdAt: RL.TS, by: user.uid });
+    await RL.db.ref("current").set(id);
+    nightName.value = "";
+  }
+
+  // ---------- song list ----------
+  const listCard = h("section", { class: "card" });
+  function stateRef(key) { return RL.db.ref("events/" + night + "/songs/" + key + "/state"); }
+
+  function fmt(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+  function renderList() {
+    const songs = board.songs.filter((s) => showDone || !(s.state.played || s.state.hidden));
+    const toggle = h("button", { class: "small", onclick: () => { showDone = !showDone; renderList(); } }, showDone ? "Hide played/removed" : "Show played/removed");
+    listCard.replaceChildren(
+      h("div", { class: "row" }, h("h2", { class: "grow" }, "Requests (" + board.songs.length + ")"), toggle),
+      h("div", { class: "list" }, ...(songs.length ? songs.map(songRow) : [h("p", { class: "muted", style: "margin:0" }, "Nothing yet.")])));
+  }
+
+  function songRow(s) {
+    const t = RL.tier(s.count);
+    const done = s.state.played || s.state.hidden;
+    let timer = null;
+    if (!done && s.count >= 10) {
+      const reachedAt = s.times[9];
+      timer = h("span", { class: "timer", "data-due": String(reachedAt + 120000) }, "");
+    }
+    const cls = "song" + (done ? " done" : s.count >= 10 ? " now" : s.count >= 7 ? " must" : "");
+    return h("div", { class: cls },
+      h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
+      h("div", { class: "acts" },
+        s.state.played ? h("button", { class: "small", onclick: () => stateRef(s.key).child("played").remove() }, "Undo played")
+                       : h("button", { class: "small", onclick: () => stateRef(s.key).child("played").set(RL.TS) }, "Played"),
+        s.state.hidden ? h("button", { class: "small", onclick: () => stateRef(s.key).child("hidden").remove() }, "Restore")
+                       : h("button", { class: "small", onclick: () => stateRef(s.key).child("hidden").set(true) }, "Remove"),
+        spotify.enabled && !s.state.spotifyUri && h("button", { class: "small", onclick: () => spotify.add(s) }, "Add to Spotify")),
+      h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })),
+      h("div", { class: "meta" },
+        h("span", { class: "count" }, s.count + (s.count === 1 ? " person" : " people")),
+        t && h("span", { class: "tag " + t.cls }, t.label), timer,
+        s.firstName && h("span", {}, "First: " + s.firstName),
+        s.state.spotifyUri && h("span", {}, "✓ on Spotify")));
+  }
+
+  setInterval(() => {
+    document.querySelectorAll(".timer[data-due]").forEach((el) => {
+      const left = Number(el.dataset.due) - Date.now();
+      el.textContent = left > 0 ? "play within " + fmt(left) : "overdue " + fmt(-left);
+    });
+  }, 1000);
+
+  // ---------- Spotify (optional) ----------
+  const spotify = (function () {
+    const cid = RL.config.spotifyClientId;
+    const S = { enabled: !!cid };
+    if (!S.enabled) return S;
+    const redirect = location.origin + location.pathname;
+    const tok = () => { try { return JSON.parse(ls.get("rl-sp", "null")); } catch (e) { return null; } };
+    const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const status = h("div", { class: "status" });
+    const playlist = h("input", { id: "sp-playlist", placeholder: "Playlist link or ID", value: ls.get("rl-sp-pl", "") });
+    const auto = h("input", { id: "sp-auto", type: "checkbox", style: "width:auto" });
+    auto.checked = ls.get("rl-sp-auto", "0") === "1";
+    const threshold = h("input", { id: "sp-min", type: "number", min: "1", max: "50", value: ls.get("rl-sp-min", "1"), style: "width:80px" });
+    playlist.addEventListener("change", () => ls.set("rl-sp-pl", playlist.value.trim()));
+    auto.addEventListener("change", () => { ls.set("rl-sp-auto", auto.checked ? "1" : "0"); S.sweep(); });
+    threshold.addEventListener("change", () => ls.set("rl-sp-min", threshold.value));
+    const tried = new Set();
+
+    S.connect = async function () {
+      const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
+      ls.set("rl-sp-ver", verifier);
+      const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+      const q = new URLSearchParams({ client_id: cid, response_type: "code", redirect_uri: redirect, code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-modify-public playlist-modify-private" });
+      location.href = "https://accounts.spotify.com/authorize?" + q;
+    };
+    async function token(body) {
+      const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+      if (!r.ok) throw new Error("Spotify sign-in failed");
+      const j = await r.json(); const old = tok() || {};
+      ls.set("rl-sp", JSON.stringify({ access: j.access_token, refresh: j.refresh_token || old.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 }));
+    }
+    async function access() {
+      const t = tok(); if (!t) throw new Error("Connect Spotify first");
+      if (Date.now() > t.exp) await token({ client_id: cid, grant_type: "refresh_token", refresh_token: t.refresh });
+      return tok().access;
+    }
+    async function api(path, opts) {
+      const r = await fetch("https://api.spotify.com/v1" + path, Object.assign({}, opts, { headers: Object.assign({ Authorization: "Bearer " + await access(), "Content-Type": "application/json" }, (opts || {}).headers) }));
+      if (!r.ok) throw new Error("Spotify error " + r.status);
+      return r.status === 204 ? null : r.json();
+    }
+    const plId = () => { const v = playlist.value.trim(); const m = v.match(/playlist[/:]([A-Za-z0-9]+)/); return m ? m[1] : v; };
+
+    S.add = async function (s) {
+      tried.add(s.key);
+      try {
+        if (!plId()) throw new Error("Add a playlist first");
+        const q = encodeURIComponent('track:"' + s.title.replace(/"/g, "") + '" artist:"' + s.artist.replace(/"/g, "") + '"');
+        let res = await api("/search?type=track&limit=1&q=" + q);
+        let item = res.tracks.items[0];
+        if (!item) { res = await api("/search?type=track&limit=1&q=" + encodeURIComponent(s.title + " " + s.artist)); item = res.tracks.items[0]; }
+        if (!item) throw new Error("Not found on Spotify: " + s.title);
+        await api("/playlists/" + plId() + "/tracks", { method: "POST", body: JSON.stringify({ uris: [item.uri] }) });
+        await stateRef(s.key).child("spotifyUri").set(item.uri);
+        status.textContent = "Added " + item.name + " · " + item.artists.map((x) => x.name).join(", "); status.className = "status ok";
+      } catch (e) { status.textContent = e.message; status.className = "status err"; }
+    };
+    S.sweep = function () {
+      if (!auto.checked || !tok() || !plId()) return;
+      const min = Number(threshold.value) || 1;
+      board.songs.filter((s) => s.count >= min && !s.state.spotifyUri && !s.state.hidden && !tried.has(s.key)).slice(0, 3).forEach(S.add);
+    };
+    S.panel = function () {
+      const connected = !!tok();
+      return h("section", { class: "card" }, h("h2", {}, "Spotify playlist"),
+        h("div", { class: "row" }, connected ? h("span", { class: "muted grow" }, "Connected on this device.") : h("span", { class: "muted grow" }, "Not connected."),
+          h("button", { class: "small", onclick: S.connect }, connected ? "Reconnect" : "Connect Spotify")),
+        h("label", { for: "sp-playlist" }, "Playlist", playlist),
+        h("div", { class: "row" }, h("label", { for: "sp-auto", style: "display:flex;gap:8px;align-items:center" }, auto, "Auto-add songs with at least"), threshold, h("span", { class: "muted" }, "requests")),
+        h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Turn auto-add on for one DJ device only."), status);
+    };
+    // finish the Spotify sign-in redirect
+    const code = new URLSearchParams(location.search).get("code");
+    if (code) {
+      token({ client_id: cid, grant_type: "authorization_code", code, redirect_uri: redirect, code_verifier: ls.get("rl-sp-ver", "") })
+        .then(() => { history.replaceState(null, "", redirect); draw(); })
+        .catch((e) => { status.textContent = e.message; status.className = "status err"; history.replaceState(null, "", redirect); });
+    }
+    return S;
+  })();
+
+  // ---------- wiring ----------
+  function draw() {
+    if (!user) { app.replaceChildren(signIn); return; }
+    if (user.notDj) {
+      app.replaceChildren(h("div", { class: "card" }, h("h2", {}, "Not a DJ account yet"),
+        h("p", { style: "margin:0" }, "Add this account's ID under djs in the Firebase database (see README):"),
+        h("code", { style: "font:500 14px var(--mono);overflow-wrap:anywhere" }, user.uid),
+        h("button", { onclick: () => RL.auth.signOut() }, "Sign out")));
+      return;
+    }
+    nightInfo.textContent = night ? (board.settings.name || night) + (board.settings.open ? " · requests OPEN" : " · requests closed") : "No night started yet.";
+    openBtn.textContent = board.settings.open ? "Close requests" : "Open requests";
+    openBtn.className = board.settings.open ? "" : "primary";
+    openBtn.disabled = !night;
+    renderList();
+    app.replaceChildren(controls, listCard, spotify.enabled ? spotify.panel() : "",
+      h("div", { class: "row" }, h("span", { class: "muted grow" }, "Signed in as " + (user.email || "")), h("button", { class: "small", onclick: () => RL.auth.signOut() }, "Sign out")));
+  }
+
+  RL.auth.onAuthStateChanged(async (u) => {
+    if (u && u.isAnonymous) { await RL.auth.signOut(); return; }
+    user = u;
+    if (u) {
+      const ok = await RL.db.ref("djs/" + u.uid).once("value").then((s) => s.exists()).catch(() => false);
+      if (!ok) user = { uid: u.uid, email: u.email, notDj: true };
+    }
+    draw();
+  });
+  RL.watchCurrent((ev) => {
+    if (stop) stop();
+    night = ev;
+    if (!ev) { board = { settings: {}, songs: [] }; draw(); return; }
+    stop = RL.watchNight(ev, (b) => { board = b; if (user && !user.notDj) { draw(); if (spotify.enabled) spotify.sweep(); } });
+  });
+})();
+</script>
+</body>
+</html>

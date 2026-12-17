@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Request Line · Screen</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <style>
+    /* Venue screen: built for a TV or projector, landscape. */
+    body { font-size: 1.6vw; overflow: hidden; height: 100vh; }
+    .screen { display: grid; grid-template-columns: 1fr 26vw; gap: 3vw; height: 100vh; padding: 3vw 3.5vw; }
+    .head h1 { font-size: 6vw; margin: 0; }
+    .head .tagline { font-size: 1.5vw; }
+    .board { display: grid; gap: 1vw; margin-top: 2vw; align-content: start; }
+    .row-s { display: grid; grid-template-columns: 4vw 1fr auto; gap: .4vw 1.5vw; align-items: center; padding: .9vw 1.2vw; background: var(--panel); border: 1px solid var(--line); border-radius: .8vw; }
+    .row-s .n { font: 400 3vw var(--display); color: var(--muted); text-align: center; grid-row: span 2; }
+    .row-s .t { font: 400 2.3vw var(--display); text-transform: uppercase; letter-spacing: .02em; line-height: 1.05; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .row-s .t small { font: 400 1.3vw var(--body); color: var(--muted); text-transform: none; letter-spacing: 0; margin-left: .8vw; }
+    .row-s .c { font: 500 2.2vw var(--mono); text-align: right; }
+    .row-s .bar { grid-column: 2 / 4; height: .5vw; border-radius: .3vw; background: var(--line); overflow: hidden; }
+    .row-s .bar i { display: block; height: 100%; background: var(--red); transition: width .5s ease; }
+    .row-s .tag { font-size: 1vw; margin-left: .8vw; vertical-align: middle; }
+    .row-s.hot { border-color: var(--red); }
+    .side { display: grid; gap: 1.5vw; align-content: start; }
+    .qr { background: #fff; padding: 1vw; border-radius: 1vw; justify-self: start; }
+    .qr img, .qr canvas { width: 20vw !important; height: 20vw !important; display: block; }
+    .side h2 { font-size: 2vw; }
+    .side .ladder { font-size: 1.2vw; }
+    .shout { font: 400 1.4vw var(--body); color: var(--gold); }
+    .played { font-size: 1.1vw; color: var(--muted); display: grid; gap: .3vw; }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <div>
+      <div class="head">
+        <div class="brand">JPM · Just Play Music</div>
+        <h1>The Request <em>Line</em></h1>
+        <p class="tagline">We play what you want, and what we wanna play.</p>
+      </div>
+      <div class="board" id="board"><div class="notice">Connecting…</div></div>
+    </div>
+    <aside class="side">
+      <h2>Scan to request</h2>
+      <div class="qr" id="qr"></div>
+      <div class="ladder">
+        <div><b>5</b><span>DJ considers it</span></div>
+        <div><b>7</b><span>Must play</span></div>
+        <div><b>10</b><span>Played within 2 minutes</span></div>
+        <div><b>25</b><span>Run it back</span></div>
+        <div><b>50</b><span>Money pull up</span></div>
+      </div>
+      <div class="shout" id="shout"></div>
+      <div class="played" id="played"></div>
+    </aside>
+  </div>
+<script>
+(function () {
+  const { h } = RL;
+  const boardEl = document.getElementById("board");
+  new QRCode(document.getElementById("qr"), { text: RL.guestUrl(), width: 400, height: 400, correctLevel: QRCode.CorrectLevel.M });
+  if (!RL.init()) { RL.notSetUp(boardEl); return; }
+  let stop = null;
+
+  function render(b) {
+    if (!b.settings.open) {
+      boardEl.replaceChildren(h("div", { class: "notice", style: "font-size:1.6vw" }, h("b", {}, "Requests open soon."), " Scan the code to be first."));
+    }
+    const live = b.songs.filter((s) => !s.state.hidden && !s.state.played).slice(0, 8);
+    if (b.settings.open) {
+      boardEl.replaceChildren(...(live.length ? live.map((s, i) => {
+        const t = RL.tier(s.count);
+        return h("div", { class: "row-s" + (s.count >= 7 ? " hot" : "") },
+          h("div", { class: "n" }, String(i + 1)),
+          h("div", { class: "t" }, s.title, h("small", {}, s.artist), t && s.count >= 5 && h("span", { class: "tag " + t.cls }, t.label)),
+          h("div", { class: "c" }, String(s.count)),
+          h("div", { class: "bar" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })));
+      }) : [h("div", { class: "notice", style: "font-size:1.6vw" }, "No requests yet. Scan the code and get it started.")]));
+    }
+    const top = live[0];
+    document.getElementById("shout").textContent = top && top.firstName ? "Shout out " + top.firstName + " for starting “" + top.title + "”" : "";
+    const played = b.songs.filter((s) => s.state.played).sort((x, y) => y.state.played - x.state.played).slice(0, 4);
+    document.getElementById("played").replaceChildren(...(played.length ? [h("b", {}, "Just played")] : []), ...played.map((s) => h("div", {}, s.title + " · " + s.artist)));
+  }
+
+  RL.watchCurrent((ev) => {
+    if (stop) stop();
+    if (!ev) { render({ settings: {}, songs: [] }); return; }
+    stop = RL.watchNight(ev, render);
+  });
+})();
+</script>
+</body>
+</html>

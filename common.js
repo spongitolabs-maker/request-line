@@ -8,7 +8,7 @@
 
   // The ladder: how many different people asked for the same song.
   RL.TIERS = [
-    { n: 50, label: "Money pull up", cls: "t50" },
+    { n: 50, label: "Crowd fave", cls: "t50" },
     { n: 25, label: "Run it back", cls: "t25" },
     { n: 10, label: "Played within 2 minutes", cls: "t10" },
     { n: 7, label: "Must play", cls: "t7" },

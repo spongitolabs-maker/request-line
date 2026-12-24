@@ -3,13 +3,13 @@
 window.RL_CONFIG = {
   // Firebase console → Project settings → Your apps → Web app → "firebaseConfig"
   firebase: {
-    apiKey: "PASTE_API_KEY",
-    authDomain: "PASTE_PROJECT.firebaseapp.com",
-    projectId: "PASTE_PROJECT",
-    databaseURL: "https://PASTE_PROJECT-default-rtdb.firebaseio.com",
-    storageBucket: "PASTE_PROJECT.firebasestorage.app",
-    messagingSenderId: "PASTE",
-    appId: "PASTE"
+    apiKey: "AIzaSyCOoVqFB-idQoAhHjUeYDjisYG2u6Z2_Ow",
+    authDomain: "jpm-request-line.firebaseapp.com",
+    projectId: "jpm-request-line",
+    databaseURL: "https://jpm-request-line-default-rtdb.firebaseio.com",
+    storageBucket: "jpm-request-line.firebasestorage.app",
+    messagingSenderId: "154544499677",
+    appId: "1:154544499677:web:ef82649c3b44ecd7d06434"
   },
 
   // Spotify developer app Client ID (optional). Leave "" to hide the Spotify panel on the DJ console.

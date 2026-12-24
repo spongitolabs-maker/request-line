@@ -20,7 +20,8 @@ Each person counts once per song (one anonymous ID per phone). The ladder:
 | 7 | The DJ has to play it |
 | 10 | Played within 2 minutes (the DJ console shows a countdown) |
 | 25 | Run it back |
-| 50 | Money pull up |
+| 50 | Crowd fave |
+| $10 tip | Money pull up (skips the line) |
 
 No spamming: one request every 15 seconds per person, enforced by the database, not only the page.
 

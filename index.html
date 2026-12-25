@@ -99,7 +99,7 @@
   async function google() {
     googleBtn.disabled = true; suStatus.textContent = "Opening Google…"; suStatus.className = "status";
     try { await RL.signInGoogle(); signedUpDone(); }
-    catch (e) { suStatus.textContent = e && e.code === "auth/popup-closed-by-user" ? "" : "Google sign-in didn't work. Try the email link."; suStatus.className = "status err"; }
+    catch (e) { suStatus.textContent = RL.googleError(e); suStatus.className = "status err"; }
     finally { googleBtn.disabled = false; }
   }
   async function emailLink() {

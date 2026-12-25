@@ -69,7 +69,7 @@
           ".validate": "newData.isBoolean()"
         },
         "signedUp": {
-          ".validate": "newData.isBoolean() && auth.provider !== 'anonymous'"
+          ".validate": "newData.isBoolean()"
         },
         "createdAt": {
           ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || newData.val() <= now)"

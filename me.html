@@ -51,7 +51,7 @@
     const g = h("button", { type: "button", class: "primary", onclick: async () => {
       g.disabled = true; say("Opening Google…");
       try { await RL.signInGoogle(); say("You're signed in.", "ok"); draw(); }
-      catch (e) { say(e && e.code === "auth/popup-closed-by-user" ? "" : "Google sign-in didn't work. Try the email link.", "err"); }
+      catch (e) { say(RL.googleError(e), "err"); }
       g.disabled = false;
     } }, "Continue with Google");
     return h("section", { class: "card" },

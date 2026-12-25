@@ -205,13 +205,18 @@
     if (u && u.isAnonymous) {
       try { await u.linkWithPopup(provider); }
       catch (e) {
-        if (e.code !== "auth/credential-already-in-use" || !e.credential) throw e;
-        await RL.auth.signInWithCredential(e.credential); // they already had an account
+        if (e.code === "auth/credential-already-in-use" && e.credential) {
+          await RL.auth.signInWithCredential(e.credential); // this Google account already has a Request Line account
+        } else if (e.code === "auth/email-already-in-use" || e.code === "auth/account-exists-with-different-credential") {
+          // The email already has an email-link / DJ password account. Signing in with Google would replace
+          // that password, so send them to the email link, which signs into the same account safely.
+          const err = new Error("use email link"); err.code = "rl/use-email-link"; throw err;
+        } else throw e;
       }
     } else {
       await RL.auth.signInWithPopup(provider);
     }
-    await mergeGuest(old);
+    try { await mergeGuest(old); } catch (e) { console.warn("Request Line: saving sign-up details failed", e); }
   };
 
   // Email link: no password. The link opens /me, which finishes the sign-in.
@@ -220,13 +225,20 @@
     await RL.auth.sendSignInLinkToEmail(email, { url, handleCodeInApp: true });
     try { localStorage.setItem("rl-signin-email", email); } catch (e) {}
   };
+  RL.googleError = (e) => {
+    const c = (e && e.code) || "";
+    if (c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request") return "";
+    if (c === "rl/use-email-link" || c === "auth/account-exists-with-different-credential") return "That email already has an account here. Use the email link below.";
+    if (c === "auth/popup-blocked") return "Your browser blocked the Google window. Allow pop-ups, or use the email link.";
+    return "Google sign-in didn't work (" + (c || "unknown") + "). Try the email link.";
+  };
   RL.isEmailLink = () => RL.auth.isSignInWithEmailLink(location.href);
   RL.storedEmail = () => { try { return localStorage.getItem("rl-signin-email") || ""; } catch (e) { return ""; } };
   RL.finishEmailLink = async function (email) {
     const old = await readOwn();
     await RL.auth.signInWithEmailLink(email, location.href);
     try { localStorage.removeItem("rl-signin-email"); } catch (e) {}
-    await mergeGuest(old);
+    try { await mergeGuest(old); } catch (e) { console.warn("Request Line: saving sign-up details failed", e); }
   };
 
   // Wait for the first auth state; sign in anonymously only if nobody is signed in.

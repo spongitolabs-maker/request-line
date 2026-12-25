@@ -58,3 +58,13 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .grow { flex: 1; min-width: 0; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .meter i { transition: width .4s ease; } }
+/* Song picker: search results + picked song */
+.finder { display: grid; gap: 10px; }
+.results:empty { display: none; }
+.song.pick { grid-template-columns: 44px 1fr auto; }
+.art { width: 44px; height: 44px; border-radius: 5px; object-fit: cover; background: var(--line); display: block; }
+.picked { display: grid; gap: 6px; }
+.picked .src, .srcLink { font: 500 11px var(--mono); letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.srcLink { color: var(--muted); text-decoration: none; }
+.srcLink:hover { color: var(--fg); }
+.small { font-size: 13px; margin: 0; }

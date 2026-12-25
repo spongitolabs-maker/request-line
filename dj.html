@@ -95,7 +95,8 @@
     }
     const cls = "song" + (done ? " done" : s.count >= 10 ? " now" : s.count >= 7 ? " must" : "");
     return h("div", { class: cls },
-      h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
+      h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist,
+        s.url && [" · ", h("a", { class: "srcLink", href: s.url, target: "_blank", rel: "noopener noreferrer" }, RL.SOURCES[s.src] || "Link")])),
       h("div", { class: "acts" },
         s.state.played ? h("button", { class: "small", onclick: () => stateRef(s.key).child("played").remove() }, "Undo played")
                        : h("button", { class: "small", onclick: () => stateRef(s.key).child("played").set(RL.TS) }, "Played"),

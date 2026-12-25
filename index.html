@@ -47,21 +47,82 @@
   const cooldown = (RL.config.cooldownSeconds || 15) * 1000;
 
   // Form (built once so typing isn't lost on live updates)
-  const title = h("input", { id: "title", maxlength: "80", autocomplete: "off", placeholder: "e.g. Gal Dem Sugar" });
-  const artist = h("input", { id: "artist", maxlength: "80", autocomplete: "off", placeholder: "e.g. Machel Montano" });
+  // Songs can only come from a streaming service: search Apple Music, or paste a link.
+  let picked = null, searchTimer = null, searchSeq = 0;
+  const q = h("input", { id: "q", type: "search", maxlength: "80", autocomplete: "off", enterkeyhint: "search", placeholder: "Song or artist" });
+  const results = h("div", { class: "list results" });
+  const link = h("input", { id: "link", type: "url", maxlength: "300", autocomplete: "off", inputmode: "url", placeholder: "Paste a song link" });
+  const linkBtn = h("button", { type: "button", class: "small", onclick: () => useLink() }, "Use link");
+  const pickedBox = h("div", { class: "picked", hidden: true });
+  const artistFix = h("input", { id: "artistFix", maxlength: "80", autocomplete: "off", placeholder: "Who's the artist?" });
+  const artistLabel = h("label", { for: "artistFix", hidden: true }, "Artist", artistFix);
   const name = h("input", { id: "name", maxlength: "30", autocomplete: "nickname", placeholder: "For the shout-out" });
   try { name.value = localStorage.getItem("rl-name") || ""; } catch (e) {}
   const status = h("div", { class: "status", role: "status" });
-  const sendBtn = h("button", { class: "primary", type: "submit" }, "Send request");
+  const sendBtn = h("button", { class: "primary", type: "submit", disabled: true }, "Send request");
   const cta = h("div", { class: "cta", hidden: true },
     "Follow ", h("a", { href: "https://instagram.com/" + RL.config.instagram, target: "_blank", rel: "noopener" }, "@" + RL.config.instagram),
     " for the clips.");
-  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); send(title.value, artist.value); } },
+  const finder = h("div", { class: "finder" },
+    h("label", { for: "q" }, "Find your song", q),
+    results,
+    h("label", { for: "link" }, "Or paste a link from Apple Music, Spotify, SoundCloud or YouTube Music",
+      h("div", { class: "row" }, h("div", { class: "grow" }, link), linkBtn)));
+  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); if (picked) send(picked); } },
     h("h2", {}, "Request a song"),
-    h("label", { for: "title" }, "Song", title),
-    h("label", { for: "artist" }, "Artist", artist),
+    finder, pickedBox, artistLabel,
     h("label", { for: "name" }, "Your name (optional)", name),
     sendBtn, status, cta);
+
+  const songRow = (s, onPick, btn) => h("div", { class: "song pick" },
+    s.art ? h("img", { class: "art", src: s.art, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : h("div", { class: "art" }),
+    h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist || RL.SOURCES[s.src])),
+    onPick && h("button", { type: "button", class: "small", onclick: onPick }, btn || "Pick"));
+
+  function pick(s) {
+    picked = s;
+    finder.hidden = true; pickedBox.hidden = false;
+    pickedBox.replaceChildren(
+      songRow(s, () => unpick(), "Change"),
+      h("div", { class: "src" }, "From " + RL.SOURCES[s.src]));
+    artistLabel.hidden = !s.needsArtist; artistFix.value = "";
+    sendBtn.disabled = false; say("");
+    if (s.needsArtist) artistFix.focus();
+  }
+  function unpick() {
+    picked = null; finder.hidden = false; pickedBox.hidden = true; artistLabel.hidden = true;
+    sendBtn.disabled = true; q.focus();
+  }
+
+  q.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const term = q.value.trim();
+    if (term.length < 2) { results.replaceChildren(); return; }
+    searchTimer = setTimeout(async () => {
+      const seq = ++searchSeq;
+      results.replaceChildren(h("p", { class: "muted small" }, "Searching…"));
+      try {
+        const found = await RL.searchSongs(term);
+        if (seq !== searchSeq) return;
+        results.replaceChildren(...(found.length ? found.map((s) => songRow(s, () => pick(s))) :
+          [h("p", { class: "muted small" }, "Nothing found. Check the spelling, or paste a link from your music app.")]));
+      } catch (e) {
+        if (seq !== searchSeq) return;
+        results.replaceChildren(h("p", { class: "muted small" }, "Search is busy right now. Paste a link from your music app instead."));
+      }
+    }, 450);
+  });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  link.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useLink(); } });
+
+  async function useLink() {
+    if (!link.value.trim()) return say("Paste a song link first.", "err");
+    linkBtn.disabled = true; say("Checking the link…");
+    try { const s = await RL.songFromLink(link.value); link.value = ""; pick(s); }
+    catch (e) { say(e && e.message && !/^http|fetch/i.test(e.message) ? e.message : "Couldn't read that link. Try another one.", "err"); }
+    finally { linkBtn.disabled = false; }
+  }
+
   const closed = h("div", { class: "notice", hidden: true }, h("b", {}, "Requests are closed right now."), " They open before the party and stay open all night.");
   const listTitle = h("h2", {}, "Top requests");
   const list = h("div", { class: "list" });
@@ -69,9 +130,12 @@
 
   function say(msg, kind) { status.textContent = msg; status.className = "status " + (kind || ""); }
 
-  async function send(t, a, isMeToo) {
-    t = String(t || "").trim(); a = String(a || "").trim();
-    if (!t || !a) return say("Add the song and the artist.", "err");
+  async function send(song, isMeToo) {
+    const t = String(song.title || "").trim();
+    const a = String((song.needsArtist ? artistFix.value : song.artist) || "").trim();
+    if (!isMeToo && !RL.SOURCES[song.src]) return say("Pick a song from the search, or paste a link.", "err");
+    if (!t) return say("Pick a song first.", "err");
+    if (!a) return say("Add the artist.", "err");
     if (!uid || !night) return say("Still connecting. Try again in a second.", "err");
     if (!board.settings.open) return say("Requests are closed right now.", "err");
     const wait = Math.ceil((lastSent + cooldown - Date.now()) / 1000);
@@ -87,7 +151,9 @@
     const up = {};
     up[base + "votes/" + key + "/" + uid] = RL.TS;
     up[base + "users/" + uid + "/last"] = RL.TS;
-    const info = { title: t.slice(0, 80), artist: a.slice(0, 80), firstAt: RL.TS };
+    const info = { title: t.slice(0, 80), artist: a.slice(0, 80), src: song.src, firstAt: RL.TS };
+    if (song.url) info.url = song.url;
+    if (song.art) info.art = song.art;
     if (nm) info.firstName = nm;
 
     sendBtn.disabled = true; say("Sending…");
@@ -101,14 +167,14 @@
         await RL.db.ref().update(up);
       }
       lastSent = Date.now();
-      if (!isMeToo) { title.value = ""; artist.value = ""; }
+      if (!isMeToo) { unpick(); q.value = ""; results.replaceChildren(); }
       const count = ((existing && existing.count) || 0) + 1;
       const next = RL.nextTier(count);
       say("Request in. " + count + (count === 1 ? " person wants" : " people want") + " it." + (next ? " " + (next.n - count) + " more to “" + next.label + "”." : ""), "ok");
       cta.hidden = false;
     } catch (e) {
       say("Couldn't send that. Wait a few seconds and try again.", "err");
-    } finally { sendBtn.disabled = false; }
+    } finally { sendBtn.disabled = !picked; }
   }
 
   function render() {
@@ -120,7 +186,7 @@
       const mine = uid && s.voters[uid];
       return h("div", { class: "song" },
         h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
-        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => send(s.title, s.artist, true) }, mine ? "Requested" : "Me too"),
+        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => send(s, true) }, mine ? "Requested" : "Me too"),
         h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })),
         h("div", { class: "meta" }, h("span", { class: "count" }, s.count + (s.count === 1 ? " request" : " requests")), t && h("span", { class: "tag " + t.cls }, t.label)));
     }) : [h("p", { class: "muted", style: "margin:0" }, "No requests yet. Be the first.")]));

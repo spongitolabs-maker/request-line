@@ -33,7 +33,8 @@
 
   // ---------- Songs only come from streaming services ----------
   // Search: Apple Music catalog (free, no key). Links: Apple Music, Spotify, SoundCloud, YouTube Music.
-  RL.SOURCES = { apple: "Apple Music", spotify: "Spotify", soundcloud: "SoundCloud", youtube: "YouTube Music" };
+  // Search covers Apple Music + Deezer (Deezer carries most indie releases Apple is missing, same as Spotify).
+  RL.SOURCES = { apple: "Apple Music", spotify: "Spotify", soundcloud: "SoundCloud", youtube: "YouTube Music", deezer: "Deezer" };
 
   // "Song (feat. X) [Remastered]" -> "Song"
   RL.cleanTitle = (t) => String(t || "")
@@ -53,14 +54,45 @@
     art: String(x.artworkUrl100 || "").slice(0, 300)
   });
 
+  // Deezer's API has no CORS, but it answers JSONP.
+  RL.jsonp = (url, ms) => new Promise((res, rej) => {
+    const cb = "rlj" + Date.now() + Math.floor(Math.random() * 1e6);
+    const el = document.createElement("script");
+    const done = () => { delete window[cb]; el.remove(); clearTimeout(t); };
+    window[cb] = (d) => { done(); res(d); };
+    el.onerror = () => { done(); rej(new Error("jsonp")); };
+    const t = setTimeout(() => { done(); rej(new Error("timeout")); }, ms || 7000);
+    el.src = url + "&output=jsonp&callback=" + cb;
+    document.head.appendChild(el);
+  });
+  const fromDeezer = (x) => ({
+    title: RL.cleanTitle(x.title), artist: String((x.artist && x.artist.name) || "").slice(0, 80),
+    src: "deezer", url: String(x.link || "").slice(0, 300),
+    art: String((x.album && x.album.cover_medium) || "").slice(0, 300)
+  });
+  const searchApple = async (q) => {
+    const d = await getJSON("https://itunes.apple.com/search?entity=song&limit=10&country=us&term=" + encodeURIComponent(q));
+    return (d.results || []).filter((x) => x.kind === "song").map(fromApple);
+  };
+  const searchDeezer = async (q) => {
+    const d = await RL.jsonp("https://api.deezer.com/search?limit=10&q=" + encodeURIComponent(q));
+    return (d.data || []).filter((x) => x.type === "track" && x.readable !== false).map(fromDeezer);
+  };
+
+  // Both catalogs at once; results alternate, one copy per song. Fails only if both fail.
   RL.searchSongs = async function (q) {
-    const d = await getJSON("https://itunes.apple.com/search?entity=song&limit=12&country=us&term=" + encodeURIComponent(q));
-    const seen = new Set();
-    return (d.results || []).filter((x) => x.kind === "song").map(fromApple).filter((s) => {
+    const got = await Promise.allSettled([searchDeezer(q), searchApple(q)]);
+    if (got.every((g) => g.status === "rejected")) throw new Error("search failed");
+    const lists = got.map((g) => (g.status === "fulfilled" ? g.value : []));
+    const out = [], seen = new Set();
+    for (let i = 0; i < 10; i++) lists.forEach((l) => {
+      const s = l[i];
+      if (!s || !s.title || !s.artist) return;
       const k = RL.songKey(s.title, s.artist);
-      if (!s.title || !s.artist || seen.has(k)) return false;
-      seen.add(k); return true;
-    }).slice(0, 8);
+      if (seen.has(k)) return;
+      seen.add(k); out.push(s);
+    });
+    return out.slice(0, 10);
   };
 
   // Turn a pasted link into a song. Throws Error with a guest-facing message.

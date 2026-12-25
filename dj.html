@@ -58,10 +58,29 @@
     h("h2", {}, "Tonight"), nightInfo,
     h("div", { class: "row" }, openBtn,
       h("a", { href: "screen.html", target: "_blank", rel: "noopener" }, h("button", { type: "button" }, "Open venue screen")),
-      h("a", { href: "./", target: "_blank", rel: "noopener" }, h("button", { type: "button" }, "Open guest page"))),
+      h("a", { href: "./", target: "_blank", rel: "noopener" }, h("button", { type: "button" }, "Open guest page")),
+      h("button", { type: "button", onclick: () => exportGuests() }, "Download guest list")),
     h("div", { class: "row" }, h("div", { class: "grow" }, nightName),
       h("button", { onclick: startNight }, "Start a new night")),
     h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Starting a new night gives guests an empty list. Past nights stay saved in the database."));
+
+  // Everyone who has requested: IG / phone / email, opt-in, and what they asked for. Private: DJs only.
+  async function exportGuests() {
+    const people = (await RL.db.ref("people").once("value")).val() || {};
+    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const day = (ms) => ms ? new Date(ms).toISOString().slice(0, 10) : "";
+    const rows = [["instagram", "phone", "email", "name", "opt_in", "signed_up", "parties", "requests", "songs", "first_seen", "last_seen"]];
+    Object.values(people).forEach((p) => {
+      if (!RL.hasContact(p) && !p.email) return;
+      const hist = p.history || {}, songs = [];
+      Object.values(hist).forEach((ev) => Object.values(ev || {}).forEach((s) => songs.push(s.title + " – " + s.artist)));
+      rows.push([p.ig ? "@" + p.ig : "", p.phone, p.email, p.name, p.optIn ? "yes" : "no", p.signedUp ? "yes" : "no",
+        Object.keys(hist).length, songs.length, songs.join("; "), day(p.createdAt), day(p.updatedAt)]);
+    });
+    const blob = new Blob([rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: "request-line-guests-" + new Date().toISOString().slice(0, 10) + ".csv" });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
 
   async function startNight() {
     const nm = nightName.value.trim() || ("Request Line · " + new Date().toLocaleDateString());

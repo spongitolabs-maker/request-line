@@ -9,6 +9,7 @@ v2 of [Chief Kivv's song request page](https://github.com/chiefkivv/SONGREQUEST)
 | `index.html` | Guests. Scan the QR code, request a song, or tap "Me too" on a song already on the list. |
 | `screen.html` | The venue screen (TV or projector). Live leaderboard, QR code, shout-out for the first person who requested the top song. |
 | `dj.html` | The DJs. Sign in, start a night, open or close requests, mark songs played, remove troll requests, send songs to a Spotify playlist. |
+| `me.html` | My requests: a guest's history across parties, their IG / phone / opt-in, and sign up (Google or email link). |
 
 ## How the count works
 Each person counts once per song (one anonymous ID per phone). The ladder:

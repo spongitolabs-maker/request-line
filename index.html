@@ -63,16 +63,94 @@
   const cta = h("div", { class: "cta", hidden: true },
     "Follow ", h("a", { href: "https://instagram.com/" + RL.config.instagram, target: "_blank", rel: "noopener" }, "@" + RL.config.instagram),
     " for the clips.");
+
+  // Who's requesting? Asked once, before the first request. IG or phone is required.
+  let me = null, meOff = null, pending = null, signedIn = false;
+  const igIn = h("input", { id: "ig", maxlength: "60", autocomplete: "off", autocapitalize: "none", placeholder: "@yourhandle" });
+  const phoneIn = h("input", { id: "phone", type: "tel", maxlength: "20", autocomplete: "tel", placeholder: "(718) 555-0123" });
+  const cName = h("input", { id: "cname", maxlength: "30", autocomplete: "name", placeholder: "Your name" });
+  const optIn = h("input", { id: "optin", type: "checkbox", checked: true });
+  const contactBox = h("div", { class: "contact", hidden: true },
+    h("h2", {}, "Who's requesting?"),
+    h("p", { class: "muted small" }, "Drop your IG so we can tag you when your song plays. No IG? Leave your name and number."),
+    h("label", { for: "ig" }, "Instagram", igIn),
+    h("div", { class: "or" }, "or"),
+    h("label", { for: "cname" }, "Name", cName),
+    h("label", { for: "phone" }, "Phone number", phoneIn),
+    h("label", { for: "optin", class: "check" }, optIn, h("span", {}, "Tell me about the next JPM party")),
+    h("button", { type: "button", class: "primary", onclick: () => contactSend(true) }, "Sign up & send"),
+    h("button", { type: "button", onclick: () => contactSend(false) }, "Send as guest"),
+    h("p", { class: "muted small" }, "Signing up saves your requests across every party. We only use this to tag you and tell you about JPM parties. No spam."));
+
+  // Sign up (after the song is in, so nobody loses a request to a login screen)
+  const suEmail = h("input", { id: "su-email", type: "email", autocomplete: "email", placeholder: "you@email.com" });
+  const suStatus = h("div", { class: "status", role: "status" });
+  const googleBtn = h("button", { type: "button", class: "primary", onclick: () => google() }, "Continue with Google");
+  const signupBox = h("section", { class: "card", hidden: true },
+    h("h2", {}, "Save your requests"),
+    h("p", { class: "muted small" }, "Keep your requests from every JPM party in one place."),
+    RL.inAppBrowser ? h("p", { class: "muted small" }, "To use Google, open this page in Safari or Chrome (tap ••• then Open in browser). Or use your email:") : googleBtn,
+    h("label", { for: "su-email" }, "Email me a sign-in link", h("div", { class: "row" }, h("div", { class: "grow" }, suEmail),
+      h("button", { type: "button", class: "small", onclick: () => emailLink() }, "Send link"))),
+    suStatus,
+    h("button", { type: "button", class: "small", onclick: () => { signupBox.hidden = true; } }, "Not now"));
+  const acct = h("div", { class: "acct" });
+
+  async function google() {
+    googleBtn.disabled = true; suStatus.textContent = "Opening Google…"; suStatus.className = "status";
+    try { await RL.signInGoogle(); signedUpDone(); }
+    catch (e) { suStatus.textContent = e && e.code === "auth/popup-closed-by-user" ? "" : "Google sign-in didn't work. Try the email link."; suStatus.className = "status err"; }
+    finally { googleBtn.disabled = false; }
+  }
+  async function emailLink() {
+    const em = suEmail.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { suStatus.textContent = "Check the email address."; suStatus.className = "status err"; return; }
+    suStatus.textContent = "Sending…"; suStatus.className = "status";
+    try { await RL.sendEmailLink(em); suStatus.textContent = "Check your email and tap the link on this phone. Your song is already in."; suStatus.className = "status ok"; }
+    catch (e) { suStatus.textContent = "Couldn't send the email. Try again in a minute."; suStatus.className = "status err"; }
+  }
+  function signedUpDone() {
+    signedIn = true;
+    const u = RL.auth.currentUser;
+    acct.replaceChildren(h("span", {}, "Signed in" + (u && u.email ? " as " + u.email : "") + " · ", h("a", { href: "me" }, "My requests")));
+    signupBox.replaceChildren(h("h2", {}, "You're signed up"),
+      h("p", { class: "muted small" }, "Your requests are saved. ", h("a", { href: "me" }, "See your requests")));
+  }
+
+  function needContact() { return !RL.hasContact(me); }
+  function submit(song, isMeToo) {
+    if (!needContact()) return send(song, isMeToo);
+    pending = { song, isMeToo };
+    contactBox.hidden = false; sendBtn.hidden = true;
+    if (!cName.value) cName.value = name.value.trim();
+    if (form.hidden) form.hidden = false;
+    contactBox.scrollIntoView({ behavior: "smooth", block: "center" });
+    igIn.focus();
+  }
+  async function contactSend(withSignup) {
+    const ig = igIn.value.trim() ? RL.normIg(igIn.value) : null;
+    const phone = phoneIn.value.trim() ? RL.normPhone(phoneIn.value) : null;
+    if (igIn.value.trim() && !ig) return say("That IG handle doesn't look right.", "err");
+    if (phoneIn.value.trim() && !phone) return say("That phone number doesn't look right.", "err");
+    const nmC = cName.value.trim().slice(0, 30);
+    if (!ig && !(phone && nmC)) return say(phone ? "Add your name with your number." : nmC ? "Add your number with your name." : "Add your IG, or your name and number.", "err");
+    if (!pending) return;
+    const ok = await send(pending.song, pending.isMeToo, { ig, phone, name: nmC, optIn: !!optIn.checked });
+    if (!ok) return;
+    pending = null; contactBox.hidden = true; sendBtn.hidden = false;
+    if (withSignup && !signedIn) { signupBox.hidden = false; signupBox.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  }
+
   const finder = h("div", { class: "finder" },
     h("label", { for: "q" }, "Find your song", q),
     results,
     h("label", { for: "link" }, "Or paste a link from Apple Music, Spotify, SoundCloud or YouTube Music",
       h("div", { class: "row" }, h("div", { class: "grow" }, link), linkBtn)));
-  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); if (picked) send(picked); } },
+  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); if (picked) submit(picked); } },
     h("h2", {}, "Request a song"),
     finder, pickedBox, artistLabel,
     h("label", { for: "name" }, "Your name (optional)", name),
-    sendBtn, status, cta);
+    contactBox, sendBtn, status, cta);
 
   const songRow = (s, onPick, btn) => h("div", { class: "song pick" },
     s.art ? h("img", { class: "art", src: s.art, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : h("div", { class: "art" }),
@@ -130,7 +208,7 @@
 
   function say(msg, kind) { status.textContent = msg; status.className = "status " + (kind || ""); }
 
-  async function send(song, isMeToo) {
+  async function send(song, isMeToo, contact) {
     const t = String(song.title || "").trim();
     const a = String((song.needsArtist ? artistFix.value : song.artist) || "").trim();
     if (!isMeToo && !RL.SOURCES[song.src]) return say("Pick a song from the search, or paste a link.", "err");
@@ -155,6 +233,17 @@
     if (song.url) info.url = song.url;
     if (song.art) info.art = song.art;
     if (nm) info.firstName = nm;
+    const P = "people/" + uid + "/";
+    if (contact) {
+      if (contact.ig) up[P + "ig"] = contact.ig;
+      if (contact.phone) up[P + "phone"] = contact.phone;
+      if (contact.name) up[P + "name"] = contact.name;
+      up[P + "optIn"] = contact.optIn;
+    }
+    if (!me || !me.createdAt) up[P + "createdAt"] = RL.TS;
+    if (nm && (!me || !me.name) && !(contact && contact.name)) up[P + "name"] = nm;
+    up[P + "history/" + night + "/" + key] = { title: t.slice(0, 80), artist: a.slice(0, 80), at: RL.TS };
+    up[P + "updatedAt"] = RL.TS;
 
     sendBtn.disabled = true; say("Sending…");
     try {
@@ -172,8 +261,10 @@
       const next = RL.nextTier(count);
       say("Request in. " + count + (count === 1 ? " person wants" : " people want") + " it." + (next ? " " + (next.n - count) + " more to “" + next.label + "”." : ""), "ok");
       cta.hidden = false;
+      return true;
     } catch (e) {
       say("Couldn't send that. Wait a few seconds and try again.", "err");
+      return false;
     } finally { sendBtn.disabled = !picked; }
   }
 
@@ -186,16 +277,30 @@
       const mine = uid && s.voters[uid];
       return h("div", { class: "song" },
         h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
-        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => send(s, true) }, mine ? "Requested" : "Me too"),
+        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => submit(s, true) }, mine ? "Requested" : "Me too"),
         h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })),
         h("div", { class: "meta" }, h("span", { class: "count" }, s.count + (s.count === 1 ? " request" : " requests")), t && h("span", { class: "tag " + t.cls }, t.label)));
     }) : [h("p", { class: "muted", style: "margin:0" }, "No requests yet. Be the first.")]));
   }
 
-  app.replaceChildren(closed, form, listCard);
+  app.replaceChildren(acct, closed, form, signupBox, listCard);
 
-  RL.auth.signInAnonymously().catch(() => say("Couldn't connect. Refresh the page.", "err"));
-  RL.auth.onAuthStateChanged((u) => { uid = u ? u.uid : null; render(); });
+  RL.ready().then((u) => { if (!u) RL.auth.signInAnonymously().catch(() => say("Couldn't connect. Refresh the page.", "err")); });
+  RL.auth.onAuthStateChanged((u) => {
+    uid = u ? u.uid : null;
+    signedIn = !!(u && !u.isAnonymous);
+    acct.replaceChildren(signedIn
+      ? h("span", {}, "Signed in" + (u.email ? " as " + u.email : "") + " · ", h("a", { href: "me" }, "My requests"))
+      : h("span", {}, h("a", { href: "me" }, "My requests"), " · ", h("a", { href: "me" }, "Sign in")));
+    if (meOff) meOff();
+    me = null;
+    if (uid) {
+      const r = RL.personRef(uid), f = (snap) => { me = snap.val(); };
+      r.on("value", f, () => {});
+      meOff = () => r.off("value", f);
+    }
+    render();
+  });
   RL.watchCurrent((ev) => {
     if (stop) stop();
     night = ev;

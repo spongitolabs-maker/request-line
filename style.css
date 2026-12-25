@@ -68,3 +68,12 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .srcLink { color: var(--muted); text-decoration: none; }
 .srcLink:hover { color: var(--fg); }
 .small { font-size: 13px; margin: 0; }
+/* Guest contact + accounts */
+.contact { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+label.check { display: flex; gap: 10px; align-items: center; text-transform: none; letter-spacing: 0; font: 400 14px var(--body); color: var(--fg); }
+label.check input { width: 20px; height: 20px; accent-color: var(--red); flex: none; }
+.acct { font: 400 13px var(--body); color: var(--muted); }
+.acct a, a.back { color: var(--fg); }
+a.back { text-decoration: none; }
+.evname { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.or { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; }

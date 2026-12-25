@@ -33,7 +33,7 @@
           "$song": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('events').child($ev).child('settings/open').val() === true",
-              ".validate": "newData.val() === now && newData.parent().parent().parent().child('users').child($uid).child('last').val() === now && newData.parent().parent().parent().child('songs').child($song).child('info').exists()"
+              ".validate": "newData.val() === now && newData.parent().parent().parent().child('users').child($uid).child('last').val() === now && newData.parent().parent().parent().child('songs').child($song).child('info').exists() && (newData.parent().parent().parent().parent().parent().child('people').child($uid).child('ig').exists() || (newData.parent().parent().parent().parent().parent().child('people').child($uid).child('phone').exists() && newData.parent().parent().parent().parent().parent().child('people').child($uid).child('name').exists()))"
             }
           }
         },
@@ -45,6 +45,59 @@
               ".validate": "newData.val() === now && (!data.exists() || now - data.val() > 15000)"
             }
           }
+        }
+      }
+    },
+    "people": {
+      ".read": "auth != null && root.child('djs').child(auth.uid).exists()",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "ig": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9._]{1,30}$/)"
+        },
+        "phone": {
+          ".validate": "newData.isString() && newData.val().matches(/^\\+[0-9]{8,15}$/)"
+        },
+        "email": {
+          ".validate": "newData.isString() && auth.token.email != null && newData.val() === auth.token.email"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "optIn": {
+          ".validate": "newData.isBoolean()"
+        },
+        "signedUp": {
+          ".validate": "newData.isBoolean() && auth.provider !== 'anonymous'"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || newData.val() <= now)"
+        },
+        "updatedAt": {
+          ".validate": "newData.val() === now"
+        },
+        "history": {
+          "$ev": {
+            "$song": {
+              ".validate": "$song.length <= 120 && newData.hasChildren(['title', 'artist', 'at'])",
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "artist": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

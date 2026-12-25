@@ -120,6 +120,88 @@
     throw new Error("Use a link from Apple Music, Spotify, SoundCloud or YouTube Music.");
   };
 
+  // ---------- Guests: contact, sign-up, history (private: only the guest and the DJs can read it) ----------
+  // "@Some.One", "instagram.com/some.one/" -> "some.one"
+  RL.normIg = (v) => {
+    const s = String(v || "").trim().toLowerCase()
+      .replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+    return /^[a-z0-9._]{1,30}$/.test(s) ? s : null;
+  };
+  // US numbers get +1; anything starting with + keeps its country code.
+  RL.normPhone = (v) => {
+    const raw = String(v || "").trim();
+    const d = raw.replace(/\D/g, "");
+    if (raw.startsWith("+")) return d.length >= 8 && d.length <= 15 ? "+" + d : null;
+    if (d.length === 10) return "+1" + d;
+    if (d.length === 11 && d[0] === "1") return "+" + d;
+    return null;
+  };
+  RL.personRef = (uid) => RL.db.ref("people/" + uid);
+  RL.hasContact = (p) => !!(p && (p.ig || (p.phone && p.name))); // IG alone, or name + phone
+
+  // Google sign-in is blocked inside Instagram/Facebook/TikTok's own browsers.
+  RL.inAppBrowser = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Snapchat/i.test(navigator.userAgent || "");
+
+  // After signing in to an account that already existed, carry this phone's guest data over.
+  async function mergeGuest(old) {
+    const u = RL.auth.currentUser;
+    if (!u) return;
+    await u.getIdToken(true); // the database rules check the signed-in provider and email
+    const cur = (await RL.personRef(u.uid).once("value")).val() || {};
+    const up = { signedUp: true, updatedAt: RL.TS };
+    if (u.email) up.email = u.email;
+    if (!cur.createdAt) up.createdAt = (old && old.createdAt) || RL.TS;
+    if (!cur.name && u.displayName) up.name = u.displayName.slice(0, 30);
+    if (old) {
+      ["ig", "phone", "name"].forEach((k) => { if (!cur[k] && old[k]) up[k] = old[k]; });
+      if (cur.optIn == null && old.optIn != null) up.optIn = old.optIn;
+      Object.entries(old.history || {}).forEach(([ev, songs]) =>
+        Object.entries(songs || {}).forEach(([k, v]) => { if (!(cur.history && cur.history[ev] && cur.history[ev][k])) up["history/" + ev + "/" + k] = v; }));
+    }
+    await RL.personRef(u.uid).update(up);
+  }
+  async function readOwn() {
+    const u = RL.auth.currentUser;
+    return u ? (await RL.personRef(u.uid).once("value").catch(() => null))?.val() || null : null;
+  }
+
+  // Sign up / sign in with Google. A guest's anonymous session is upgraded in place, so their requests stay theirs.
+  RL.signInGoogle = async function () {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    const u = RL.auth.currentUser;
+    const old = await readOwn();
+    if (u && u.isAnonymous) {
+      try { await u.linkWithPopup(provider); }
+      catch (e) {
+        if (e.code !== "auth/credential-already-in-use" || !e.credential) throw e;
+        await RL.auth.signInWithCredential(e.credential); // they already had an account
+      }
+    } else {
+      await RL.auth.signInWithPopup(provider);
+    }
+    await mergeGuest(old);
+  };
+
+  // Email link: no password. The link opens /me, which finishes the sign-in.
+  RL.sendEmailLink = async function (email) {
+    const url = location.origin + location.pathname.replace(/[^/]*$/, "") + "me";
+    await RL.auth.sendSignInLinkToEmail(email, { url, handleCodeInApp: true });
+    try { localStorage.setItem("rl-signin-email", email); } catch (e) {}
+  };
+  RL.isEmailLink = () => RL.auth.isSignInWithEmailLink(location.href);
+  RL.storedEmail = () => { try { return localStorage.getItem("rl-signin-email") || ""; } catch (e) { return ""; } };
+  RL.finishEmailLink = async function (email) {
+    const old = await readOwn();
+    await RL.auth.signInWithEmailLink(email, location.href);
+    try { localStorage.removeItem("rl-signin-email"); } catch (e) {}
+    await mergeGuest(old);
+  };
+
+  // Wait for the first auth state; sign in anonymously only if nobody is signed in.
+  RL.ready = () => new Promise((res) => {
+    const off = RL.auth.onAuthStateChanged((u) => { off(); res(u); });
+  });
+
   RL.init = function () {
     if (!RL.configured) return false;
     if (!firebase.apps.length) firebase.initializeApp(C.firebase);

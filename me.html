@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>My requests · The Request Line</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand"><a href="./" class="back">← Request a song</a></div>
+      <h1>My <em>requests</em></h1>
+    </header>
+    <div id="app"><div class="notice">Connecting…</div></div>
+  </main>
+<script>
+(function () {
+  const { h } = RL;
+  const app = document.getElementById("app");
+  if (!RL.init()) { RL.notSetUp(app); return; }
+
+  let user = null, me = null, meOff = null, busy = false;
+  const status = h("div", { class: "status", role: "status" });
+  const say = (m, k) => { status.textContent = m; status.className = "status " + (k || ""); };
+
+  // ---------- finishing an email sign-in link ----------
+  async function finishLink(email) {
+    busy = true; say("Signing you in…");
+    try { await RL.finishEmailLink(email); history.replaceState(null, "", location.pathname); say("You're signed in.", "ok"); }
+    catch (e) { say("That link didn't work. It may be old or already used. Send a new one below.", "err"); history.replaceState(null, "", location.pathname); }
+    busy = false; draw();
+  }
+  function confirmEmailCard() {
+    const em = h("input", { id: "cf-email", type: "email", autocomplete: "email" });
+    return h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); if (em.value.trim()) finishLink(em.value.trim()); } },
+      h("h2", {}, "Confirm your email"),
+      h("p", { class: "muted small" }, "You opened the link on a different browser. Type the email you used so we can sign you in."),
+      h("label", { for: "cf-email" }, "Email", em), h("button", { class: "primary", type: "submit" }, "Sign in"), status);
+  }
+
+  // ---------- sign in / sign up ----------
+  function signInCard() {
+    const em = h("input", { id: "si-email", type: "email", autocomplete: "email", placeholder: "you@email.com" });
+    const g = h("button", { type: "button", class: "primary", onclick: async () => {
+      g.disabled = true; say("Opening Google…");
+      try { await RL.signInGoogle(); say("You're signed in.", "ok"); draw(); }
+      catch (e) { say(e && e.code === "auth/popup-closed-by-user" ? "" : "Google sign-in didn't work. Try the email link.", "err"); }
+      g.disabled = false;
+    } }, "Continue with Google");
+    return h("section", { class: "card" },
+      h("h2", {}, "Sign up or sign in"),
+      h("p", { class: "muted small" }, "Keep your requests from every JPM party, on any phone."),
+      RL.inAppBrowser ? h("p", { class: "muted small" }, "To use Google, open this page in Safari or Chrome (tap ••• then Open in browser). Or use your email:") : g,
+      h("label", { for: "si-email" }, "Email me a sign-in link", h("div", { class: "row" }, h("div", { class: "grow" }, em),
+        h("button", { type: "button", class: "small", onclick: async () => {
+          const v = em.value.trim();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return say("Check the email address.", "err");
+          say("Sending…");
+          try { await RL.sendEmailLink(v); say("Check your email and tap the link on this phone.", "ok"); }
+          catch (e) { say("Couldn't send the email. Try again in a minute.", "err"); }
+        } }, "Send link"))),
+      status);
+  }
+
+  // ---------- profile ----------
+  function profileCard() {
+    const ig = h("input", { id: "p-ig", maxlength: "60", autocapitalize: "none", placeholder: "@yourhandle", value: me && me.ig ? "@" + me.ig : "" });
+    const phone = h("input", { id: "p-phone", type: "tel", maxlength: "20", placeholder: "(718) 555-0123", value: (me && me.phone) || "" });
+    const name = h("input", { id: "p-name", maxlength: "30", placeholder: "For the shout-out", value: (me && me.name) || "" });
+    const opt = h("input", { id: "p-opt", type: "checkbox", checked: !!(me && me.optIn) });
+    const msg = h("div", { class: "status" });
+    return h("form", { class: "card", onsubmit: async (e) => {
+        e.preventDefault();
+        const nIg = ig.value.trim() ? RL.normIg(ig.value) : null, nPh = phone.value.trim() ? RL.normPhone(phone.value) : null;
+        if (ig.value.trim() && !nIg) { msg.textContent = "That IG handle doesn't look right."; msg.className = "status err"; return; }
+        if (phone.value.trim() && !nPh) { msg.textContent = "That phone number doesn't look right."; msg.className = "status err"; return; }
+        if (!nIg && !(nPh && name.value.trim())) { msg.textContent = "Keep your IG on here, or your name and number."; msg.className = "status err"; return; }
+        const up = { ig: nIg, phone: nPh, name: name.value.trim().slice(0, 30) || null, optIn: !!opt.checked, updatedAt: RL.TS };
+        if (!me || !me.createdAt) up.createdAt = RL.TS;
+        try { await RL.personRef(user.uid).update(up); msg.textContent = "Saved."; msg.className = "status ok"; }
+        catch (err) { msg.textContent = "Couldn't save. Try again."; msg.className = "status err"; }
+      } },
+      h("h2", {}, "Your info"),
+      h("label", { for: "p-ig" }, "Instagram", ig), h("label", { for: "p-phone" }, "Phone", phone), h("label", { for: "p-name" }, "Name", name),
+      h("label", { for: "p-opt", class: "check" }, opt, h("span", {}, "Tell me about the next JPM party")),
+      h("button", { type: "submit" }, "Save"), msg);
+  }
+
+  // ---------- history across parties ----------
+  const histCard = h("section", { class: "card" }, h("h2", {}, "Your requests"), h("p", { class: "muted small" }, "Loading…"));
+  async function loadHistory() {
+    const hist = (me && me.history) || {};
+    const evs = Object.keys(hist).sort().reverse();
+    if (!evs.length) { histCard.replaceChildren(h("h2", {}, "Your requests"), h("p", { class: "muted small" }, "Nothing yet. ", h("a", { href: "./" }, "Request a song"), ".")); return; }
+    const blocks = await Promise.all(evs.map(async (ev) => {
+      const nameSnap = await RL.db.ref("events/" + ev + "/settings/name").once("value").catch(() => null);
+      const rows = await Promise.all(Object.entries(hist[ev]).sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).map(async ([k, s]) => {
+        const [st, votes] = await Promise.all([
+          RL.db.ref("events/" + ev + "/songs/" + k + "/state").once("value").then((x) => x.val() || {}).catch(() => ({})),
+          RL.db.ref("events/" + ev + "/votes/" + k).once("value").then((x) => x.numChildren()).catch(() => 0)]);
+        const t = RL.tier(votes);
+        return h("div", { class: "song" },
+          h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
+          h("span", { class: "tag " + (st.played ? "t10" : "t1") }, st.played ? "Played" : "Not played"),
+          h("div", { class: "meta" }, h("span", { class: "count" }, votes + (votes === 1 ? " request" : " requests")), t && h("span", { class: "tag " + t.cls }, t.label)));
+      }));
+      return [h("div", { class: "evname" }, (nameSnap && nameSnap.val()) || ev), ...rows];
+    }));
+    histCard.replaceChildren(h("h2", {}, "Your requests"), h("div", { class: "list" }, ...blocks.flat()));
+  }
+
+  function draw() {
+    if (busy) return;
+    if (RL.isEmailLink()) {
+      const em = RL.storedEmail();
+      if (em) { finishLink(em); return; }
+      app.replaceChildren(confirmEmailCard()); return;
+    }
+    if (!user) return;
+    const signedIn = !user.isAnonymous;
+    app.replaceChildren(
+      signedIn ? h("div", { class: "acct" }, "Signed in" + (user.email ? " as " + user.email : "") + " · ",
+        h("a", { href: "#", onclick: async (e) => { e.preventDefault(); await RL.auth.signOut(); } }, "Sign out")) : signInCard(),
+      histCard, profileCard());
+    loadHistory();
+  }
+
+  RL.auth.onAuthStateChanged((u) => {
+    user = u;
+    if (meOff) meOff();
+    me = null;
+    if (!u) { if (RL.isEmailLink()) draw(); else if (!busy) RL.auth.signInAnonymously().catch(() => {}); return; }
+    const r = RL.personRef(u.uid);
+    const f = (snap) => { const first = me === null; me = snap.val() || {}; if (first) draw(); };
+    r.on("value", f, () => { me = {}; draw(); });
+    meOff = () => r.off("value", f);
+  });
+})();
+</script>
+</body>
+</html>

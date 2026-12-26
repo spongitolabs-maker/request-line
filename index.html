@@ -22,7 +22,7 @@
 
     <div id="app"><div class="notice">Connecting…</div></div>
 
-    <section class="card">
+    <section class="card" id="how">
       <h2>How it works</h2>
       <p class="muted" style="margin:0">Every request counts once per person. The more people who want a song, the sooner it plays.</p>
       <div class="ladder">
@@ -41,136 +41,147 @@
 (function () {
   const { h } = RL;
   const app = document.getElementById("app");
+  const how = document.getElementById("how");
   if (!RL.init()) { RL.notSetUp(app); return; }
 
+  // ---------- state ----------
   let uid = null, night = null, board = { settings: {}, songs: [] }, stop = null, lastSent = 0;
+  let me = null, meOff = null, signedIn = false;
+  let step = "intro";           // intro → pick → you → done
+  let song = null, isMeToo = false, askYou = false, mode = "guest", useIg = true, result = null, searchTimer = null, searchSeq = 0;
   const cooldown = (RL.config.cooldownSeconds || 15) * 1000;
+  const ls = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
-  // Form (built once so typing isn't lost on live updates)
-  // Songs can only come from a streaming service: search Apple Music, or paste a link.
-  let picked = null, searchTimer = null, searchSeq = 0;
-  const q = h("input", { id: "q", type: "search", maxlength: "80", autocomplete: "off", enterkeyhint: "search", placeholder: "Song or artist" });
+  // Inputs live outside the screens so typing survives live updates.
+  const q = h("input", { id: "q", type: "search", maxlength: "80", autocomplete: "off", enterkeyhint: "search", placeholder: "Song or artist", class: "big" });
   const results = h("div", { class: "list results" });
   const link = h("input", { id: "link", type: "url", maxlength: "300", autocomplete: "off", inputmode: "url", placeholder: "Paste a song link" });
-  const linkBtn = h("button", { type: "button", class: "small", onclick: () => useLink() }, "Use link");
-  const pickedBox = h("div", { class: "picked", hidden: true });
+  const shout = h("input", { id: "shout", maxlength: "30", autocomplete: "nickname", placeholder: "Your name", value: ls.get("rl-name") });
   const artistFix = h("input", { id: "artistFix", maxlength: "80", autocomplete: "off", placeholder: "Who's the artist?" });
-  const artistLabel = h("label", { for: "artistFix", hidden: true }, "Artist", artistFix);
-  const name = h("input", { id: "name", maxlength: "30", autocomplete: "nickname", placeholder: "For the shout-out" });
-  try { name.value = localStorage.getItem("rl-name") || ""; } catch (e) {}
-  const status = h("div", { class: "status", role: "status" });
-  const sendBtn = h("button", { class: "primary", type: "submit", disabled: true }, "Send request");
-  const cta = h("div", { class: "cta", hidden: true },
-    "Follow ", h("a", { href: "https://instagram.com/" + RL.config.instagram, target: "_blank", rel: "noopener" }, "@" + RL.config.instagram),
-    " for the clips.");
-
-  // Who's requesting? Asked once, before the first request. IG or phone is required.
-  let me = null, meOff = null, pending = null, signedIn = false;
-  const igIn = h("input", { id: "ig", maxlength: "60", autocomplete: "off", autocapitalize: "none", placeholder: "@yourhandle" });
-  const phoneIn = h("input", { id: "phone", type: "tel", maxlength: "20", autocomplete: "tel", placeholder: "(718) 555-0123" });
+  const igIn = h("input", { id: "ig", maxlength: "60", autocomplete: "off", autocapitalize: "none", placeholder: "@yourhandle", class: "big" });
   const cName = h("input", { id: "cname", maxlength: "30", autocomplete: "name", placeholder: "Your name" });
+  const phoneIn = h("input", { id: "phone", type: "tel", maxlength: "20", autocomplete: "tel", placeholder: "(718) 555-0123" });
   const optIn = h("input", { id: "optin", type: "checkbox", checked: true });
-  const contactBox = h("div", { class: "contact", hidden: true },
-    h("h2", {}, "Who's requesting?"),
-    h("p", { class: "muted small" }, "Drop your IG so we can tag you when your song plays. No IG? Leave your name and number."),
-    h("label", { for: "ig" }, "Instagram", igIn),
-    h("div", { class: "or" }, "or"),
-    h("label", { for: "cname" }, "Name", cName),
-    h("label", { for: "phone" }, "Phone number", phoneIn),
-    h("label", { for: "optin", class: "check" }, optIn, h("span", {}, "Tell me about the next JPM party")),
-    h("button", { type: "button", class: "primary", onclick: () => contactSend(true) }, "Sign up & send"),
-    h("button", { type: "button", onclick: () => contactSend(false) }, "Send as guest"),
-    h("p", { class: "muted small" }, "Signing up saves your requests across every party. We only use this to tag you and tell you about JPM parties. No spam."));
-
-  // Sign up (after the song is in, so nobody loses a request to a login screen)
   const suEmail = h("input", { id: "su-email", type: "email", autocomplete: "email", placeholder: "you@email.com" });
-  const suStatus = h("div", { class: "status", role: "status" });
-  const googleBtn = h("button", { type: "button", class: "primary", onclick: () => google() }, "Continue with Google");
-  const signupBox = h("section", { class: "card", hidden: true },
-    h("h2", {}, "Save your requests"),
-    h("p", { class: "muted small" }, "Keep your requests from every JPM party in one place."),
-    RL.inAppBrowser ? h("p", { class: "muted small" }, "To use Google, open this page in Safari or Chrome (tap ••• then Open in browser). Or use your email:") : googleBtn,
-    h("label", { for: "su-email" }, "Email me a sign-in link", h("div", { class: "row" }, h("div", { class: "grow" }, suEmail),
-      h("button", { type: "button", class: "small", onclick: () => emailLink() }, "Send link"))),
-    suStatus,
-    h("button", { type: "button", class: "small", onclick: () => { signupBox.hidden = true; } }, "Not now"));
+  const status = h("div", { class: "status", role: "status" });
+  const say = (m, k) => { status.textContent = m || ""; status.className = "status " + (k || ""); };
+
+  const stage = h("section", { class: "card stage" });
   const acct = h("div", { class: "acct" });
+  const closed = h("div", { class: "notice", hidden: true }, h("b", {}, "Requests are closed right now."), " They open before the party and stay open all night.");
+  const list = h("div", { class: "list" });
+  const listCard = h("section", { class: "card" }, h("h2", {}, "Top requests"),
+    h("p", { class: "muted small" }, "Want one of these too? Tap “Me too” to back it."), list);
 
-  async function google() {
-    googleBtn.disabled = true; suStatus.textContent = "Opening Google…"; suStatus.className = "status";
-    try { await RL.signInGoogle(); signedUpDone(); }
-    catch (e) { suStatus.textContent = RL.googleError(e); suStatus.className = "status err"; }
-    finally { googleBtn.disabled = false; }
-  }
-  async function emailLink() {
-    const em = suEmail.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { suStatus.textContent = "Check the email address."; suStatus.className = "status err"; return; }
-    suStatus.textContent = "Sending…"; suStatus.className = "status";
-    try { await RL.sendEmailLink(em); suStatus.textContent = "Check your email and tap the link on this phone. Your song is already in."; suStatus.className = "status ok"; }
-    catch (e) { suStatus.textContent = "Couldn't send the email. Try again in a minute."; suStatus.className = "status err"; }
-  }
-  function signedUpDone() {
-    signedIn = true;
-    const u = RL.auth.currentUser;
-    acct.replaceChildren(h("span", {}, "Signed in" + (u && u.email ? " as " + u.email : "") + " · ", h("a", { href: "me" }, "My requests")));
-    signupBox.replaceChildren(h("h2", {}, "You're signed up"),
-      h("p", { class: "muted small" }, "Your requests are saved. ", h("a", { href: "me" }, "See your requests")));
+  const needContact = () => !RL.hasContact(me);
+
+  // ---------- screens ----------
+  function go(next) {
+    step = next; say("");
+    drawStage();
+    stage.classList.remove("enter"); void stage.offsetWidth; stage.classList.add("enter");
+    if (next !== "intro") stage.scrollIntoView({ behavior: "smooth", block: "start" });
+    const focus = { pick: song ? null : q, you: useIg ? igIn : cName }[next];
+    if (focus) setTimeout(() => focus.focus(), 250);
   }
 
-  function needContact() { return !RL.hasContact(me); }
-  function submit(song, isMeToo) {
-    if (!needContact()) return send(song, isMeToo);
-    pending = { song, isMeToo };
-    contactBox.hidden = false; sendBtn.hidden = true;
-    if (!cName.value) cName.value = name.value.trim();
-    if (form.hidden) form.hidden = false;
-    contactBox.scrollIntoView({ behavior: "smooth", block: "center" });
-    igIn.focus();
+  function progress() {
+    const steps = ["Song"].concat(askYou || needContact() ? ["You"] : []).concat(["Sent"]);
+    const at = step === "pick" ? 0 : step === "done" ? steps.length - 1 : 1;
+    return h("div", { class: "steps" }, ...steps.map((s, i) => h("span", { class: i < at ? "past" : i === at ? "on" : "" }, s)));
   }
-  async function contactSend(withSignup) {
-    const ig = igIn.value.trim() ? RL.normIg(igIn.value) : null;
-    const phone = phoneIn.value.trim() ? RL.normPhone(phoneIn.value) : null;
-    if (igIn.value.trim() && !ig) return say("That IG handle doesn't look right.", "err");
-    if (phoneIn.value.trim() && !phone) return say("That phone number doesn't look right.", "err");
-    const nmC = cName.value.trim().slice(0, 30);
-    if (!ig && !(phone && nmC)) return say(phone ? "Add your name with your number." : nmC ? "Add your number with your name." : "Add your IG, or your name and number.", "err");
-    if (!pending) return;
-    const ok = await send(pending.song, pending.isMeToo, { ig, phone, name: nmC, optIn: !!optIn.checked });
-    if (!ok) return;
-    pending = null; contactBox.hidden = true; sendBtn.hidden = false;
-    if (withSignup && !signedIn) { signupBox.hidden = false; signupBox.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  const back = (to) => h("button", { type: "button", class: "back", onclick: () => go(to) }, "← Back");
+  const art = (s, big) => s.art ? h("img", { class: big ? "art big" : "art", src: s.art, alt: "", referrerpolicy: "no-referrer" }) : h("div", { class: big ? "art big" : "art" });
+
+  const screens = {
+    intro() {
+      const name = board.settings.name || "The Request Line";
+      return [
+        h("div", { class: "live" }, h("i", {}), "Requests are open"),
+        h("h2", { class: "ask" }, name),
+        h("p", { class: "lede" }, "Request a song for the DJ. The more people who back it, the sooner it plays."),
+        h("button", { type: "button", class: "primary", onclick: () => go("pick") }, "Request a song"),
+        h("button", { type: "button", class: "textbtn", onclick: () => { how.hidden = !how.hidden; if (!how.hidden) how.scrollIntoView({ behavior: "smooth" }); } }, "How it works")];
+    },
+    pick() {
+      const top = [progress(), back("intro"), h("h2", { class: "ask" }, song ? "Your song" : "Pick your song")];
+      if (song) return top.concat([
+        h("div", { class: "hero" }, art(song, true),
+          h("div", { class: "t" }, song.title),
+          song.needsArtist ? null : h("div", { class: "a" }, song.artist),
+          h("div", { class: "src" }, RL.SOURCES[song.src] || "")),
+        h("button", { type: "button", class: "textbtn", onclick: () => { song = null; go("pick"); } }, "✕ Remove, pick another song"),
+        song.needsArtist ? h("label", { for: "artistFix" }, "Who's the artist?", artistFix) : null,
+        h("label", { for: "shout" }, "Name for the shout-out (optional)", shout),
+        h("button", { type: "button", class: "primary", onclick: requestIt }, "Request it")]);
+      const linkRow = h("div", { class: "linkrow", hidden: true },
+        h("p", { class: "muted small" }, "Paste a song link from Apple Music, Spotify, SoundCloud or YouTube Music."),
+        h("div", { class: "row" }, h("div", { class: "grow" }, link), h("button", { type: "button", onclick: useLink }, "Use link")));
+      return top.concat([q, results,
+        h("button", { type: "button", class: "textbtn", onclick: (e) => { linkRow.hidden = false; e.target.hidden = true; link.focus(); } }, "Can't find it? Paste a link"),
+        linkRow]);
+    },
+    you() {
+      const body = useIg
+        ? [h("p", { class: "muted small" }, "Drop your IG so we can tag you when your song plays."),
+           h("label", { for: "ig" }, "Instagram", igIn)]
+        : [h("p", { class: "muted small" }, "Leave your name and number so we know who to shout out."),
+           h("label", { for: "cname" }, "Name", cName), h("label", { for: "phone" }, "Phone", phoneIn)];
+      if (!useIg && !cName.value) cName.value = shout.value.trim();
+      const send = (m) => () => { mode = m; contactSend(); };
+      return [progress(), back(isMeToo ? "intro" : "pick"),
+        h("h2", { class: "ask" }, signedIn ? "Who's requesting?" : "Sign up to save your requests"),
+        ...body,
+        h("button", { type: "button", class: "textbtn", onclick: () => { useIg = !useIg; go("you"); } },
+          useIg ? "No IG? Use your name and number" : "Use my IG instead"),
+        h("label", { for: "optin", class: "check" }, optIn, h("span", {}, "Tell me about the next JPM party")),
+        signedIn ? h("button", { type: "button", class: "primary", onclick: send("guest") }, "Send it")
+          : h("button", { type: "button", class: "primary", onclick: send("signup") }, "Sign up & send"),
+        signedIn ? null : h("button", { type: "button", onclick: send("guest") }, "Send as guest"),
+        h("p", { class: "muted tiny" }, "We only use this to tag you and tell you about JPM parties. No spam.")];
+    },
+    done() {
+      const r = result || { count: 1 };
+      const next = RL.nextTier(r.count), t = RL.tier(r.count);
+      const out = [progress(),
+        h("div", { class: "sent" }, h("div", { class: "tick" }, "✓"), h("h2", { class: "ask" }, "You're on the Line")),
+        h("div", { class: "hero small" }, art(song), h("div", {}, h("div", { class: "t" }, song.title), h("div", { class: "a" }, song.artist))),
+        h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (r.count / (next ? next.n : 50)) * 100) + "%" })),
+        h("p", { class: "center" }, h("b", {}, r.count + (r.count === 1 ? " person wants it." : " people want it.")),
+          next ? " " + (next.n - r.count) + " more to “" + next.label + "”." : " " + (t ? t.label + "!" : "")),
+        h("button", { type: "button", class: "primary", onclick: share }, "Get your people to back it")];
+      if (mode === "signup" && !signedIn) out.push(signupBlock());
+      out.push(h("button", { type: "button", onclick: () => { song = null; q.value = ""; results.replaceChildren(); go("pick"); } }, "Request another"),
+        h("p", { class: "center small" }, "Follow ", h("a", { href: "https://instagram.com/" + RL.config.instagram, target: "_blank", rel: "noopener" }, "@" + RL.config.instagram), " for the clips."));
+      return out;
+    }
+  };
+
+  function signupBlock() {
+    const googleBtn = h("button", { type: "button", class: "google", onclick: async () => {
+      googleBtn.disabled = true; say("Opening Google…");
+      try { await RL.signInGoogle(); signedIn = true; mode = "guest"; drawAcct(); go("done"); say("You're signed up. Your requests are saved.", "ok"); }
+      catch (e) { say(RL.googleError(e), "err"); }
+      googleBtn.disabled = false;
+    } }, "Continue with Google");
+    return h("div", { class: "signup" },
+      h("h2", {}, "Last step: save your requests"),
+      RL.inAppBrowser ? h("p", { class: "muted small" }, "To use Google, open this page in Safari or Chrome (tap ••• then Open in browser). Or use your email:") : googleBtn,
+      h("label", { for: "su-email" }, "Or email me a sign-in link", h("div", { class: "row" }, h("div", { class: "grow" }, suEmail),
+        h("button", { type: "button", onclick: emailLink }, "Send"))),
+      h("button", { type: "button", class: "textbtn", onclick: () => { mode = "guest"; go("done"); } }, "Skip for now"));
   }
 
-  const finder = h("div", { class: "finder" },
-    h("label", { for: "q" }, "Find your song", q),
-    results,
-    h("label", { for: "link" }, "Or paste a link from Apple Music, Spotify, SoundCloud or YouTube Music",
-      h("div", { class: "row" }, h("div", { class: "grow" }, link), linkBtn)));
-  const form = h("form", { class: "card", onsubmit: (e) => { e.preventDefault(); if (picked) submit(picked); } },
-    h("h2", {}, "Request a song"),
-    finder, pickedBox, artistLabel,
-    h("label", { for: "name" }, "Your name (optional)", name),
-    contactBox, sendBtn, status, cta);
-
-  const songRow = (s, onPick, btn) => h("div", { class: "song pick" },
-    s.art ? h("img", { class: "art", src: s.art, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : h("div", { class: "art" }),
-    h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist || RL.SOURCES[s.src])),
-    onPick && h("button", { type: "button", class: "small", onclick: onPick }, btn || "Pick"));
-
-  function pick(s) {
-    picked = s;
-    finder.hidden = true; pickedBox.hidden = false;
-    pickedBox.replaceChildren(
-      songRow(s, () => unpick(), "Change"),
-      h("div", { class: "src" }, "From " + RL.SOURCES[s.src]));
-    artistLabel.hidden = !s.needsArtist; artistFix.value = "";
-    sendBtn.disabled = false; say("");
-    if (s.needsArtist) artistFix.focus();
+  function drawStage() {
+    stage.replaceChildren(...screens[step]().filter(Boolean), status);
+    listCard.hidden = step !== "intro";
+    if (step !== "intro") how.hidden = true;
   }
-  function unpick() {
-    picked = null; finder.hidden = false; pickedBox.hidden = true; artistLabel.hidden = true;
-    sendBtn.disabled = true; q.focus();
-  }
+
+  // ---------- search + links ----------
+  const row = (s) => h("button", { type: "button", class: "song pick", onclick: () => pick(s) },
+    art(s), h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)), h("span", { class: "chev" }, "›"));
+  function pick(s) { song = s; isMeToo = false; askYou = false; artistFix.value = ""; go("pick"); }
 
   q.addEventListener("input", () => {
     clearTimeout(searchTimer);
@@ -182,58 +193,63 @@
       try {
         const found = await RL.searchSongs(term);
         if (seq !== searchSeq) return;
-        results.replaceChildren(...(found.length ? found.map((s) => songRow(s, () => pick(s))) :
-          [h("p", { class: "muted small" }, "Nothing found. Check the spelling, or paste a link from your music app.")]));
+        results.replaceChildren(...(found.length ? found.map(row) : [h("p", { class: "muted small" }, "Nothing found. Check the spelling, or paste a link from your music app.")]));
       } catch (e) {
-        if (seq !== searchSeq) return;
-        results.replaceChildren(h("p", { class: "muted small" }, "Search is busy right now. Paste a link from your music app instead."));
+        if (seq === searchSeq) results.replaceChildren(h("p", { class: "muted small" }, "Search is busy right now. Paste a link from your music app instead."));
       }
-    }, 450);
+    }, 400);
   });
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); q.blur(); } });
   link.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useLink(); } });
 
   async function useLink() {
     if (!link.value.trim()) return say("Paste a song link first.", "err");
-    linkBtn.disabled = true; say("Checking the link…");
+    say("Checking the link…");
     try { const s = await RL.songFromLink(link.value); link.value = ""; pick(s); }
     catch (e) { say(e && e.message && !/^http|fetch/i.test(e.message) ? e.message : "Couldn't read that link. Try another one.", "err"); }
-    finally { linkBtn.disabled = false; }
   }
 
-  const closed = h("div", { class: "notice", hidden: true }, h("b", {}, "Requests are closed right now."), " They open before the party and stay open all night.");
-  const listTitle = h("h2", {}, "Top requests");
-  const list = h("div", { class: "list" });
-  const listCard = h("section", { class: "card" }, listTitle, h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Want one of these too? Tap “Me too” to add your request."), list);
+  // ---------- requesting ----------
+  function requestIt() {
+    if (song.needsArtist && !artistFix.value.trim()) return say("Add the artist.", "err");
+    if (song.needsArtist) { song.artist = artistFix.value.trim().slice(0, 80); song.needsArtist = false; }
+    ls.set("rl-name", shout.value.trim().slice(0, 30));
+    continueFlow();
+  }
+  function continueFlow() {
+    if (!needContact()) return sendNow();
+    askYou = true;
+    go("you");
+  }
+  function meToo(s) { song = s; isMeToo = true; askYou = false; continueFlow(); }
 
-  function say(msg, kind) { status.textContent = msg; status.className = "status " + (kind || ""); }
+  async function contactSend() {
+    const ig = useIg ? RL.normIg(igIn.value) : null;
+    const phone = useIg ? null : RL.normPhone(phoneIn.value);
+    const nm = useIg ? "" : cName.value.trim().slice(0, 30);
+    if (useIg && !ig) return say(igIn.value.trim() ? "That IG handle doesn't look right." : "Add your IG.", "err");
+    if (!useIg && !nm) return say("Add your name.", "err");
+    if (!useIg && !phone) return say(phoneIn.value.trim() ? "That phone number doesn't look right." : "Add your number.", "err");
+    await sendNow({ ig, phone, name: nm, optIn: !!optIn.checked });
+  }
 
-  async function send(song, isMeToo, contact) {
-    const t = String(song.title || "").trim();
-    const a = String((song.needsArtist ? artistFix.value : song.artist) || "").trim();
-    if (!isMeToo && !RL.SOURCES[song.src]) return say("Pick a song from the search, or paste a link.", "err");
-    if (!t) return say("Pick a song first.", "err");
-    if (!a) return say("Add the artist.", "err");
+  async function sendNow(contact) {
+    const s = song;
     if (!uid || !night) return say("Still connecting. Try again in a second.", "err");
     if (!board.settings.open) return say("Requests are closed right now.", "err");
     const wait = Math.ceil((lastSent + cooldown - Date.now()) / 1000);
     if (wait > 0) return say("Slow down: you can send another request in " + wait + "s.", "err");
-    const key = RL.songKey(t, a);
-    if (!key) return say("That song name didn't work. Try typing it differently.", "err");
-    const existing = board.songs.find((s) => s.key === key);
-    if (existing && existing.voters[uid]) return say("You already requested this one. Get your people to add to it.", "err");
+    const key = RL.songKey(s.title, s.artist);
+    if (!key) return say("That song didn't work. Try another version.", "err");
+    const existing = board.songs.find((x) => x.key === key);
+    if (existing && existing.voters[uid]) return say("You already requested this one. Get your people to back it.", "err");
+    if (!isMeToo && !RL.SOURCES[s.src]) return say("Pick a song from the search, or paste a link.", "err");
 
-    const nm = name.value.trim().slice(0, 30);
-    try { localStorage.setItem("rl-name", nm); } catch (e) {}
-    const base = "events/" + night + "/";
+    const nm = shout.value.trim().slice(0, 30);
+    const base = "events/" + night + "/", P = "people/" + uid + "/";
     const up = {};
     up[base + "votes/" + key + "/" + uid] = RL.TS;
     up[base + "users/" + uid + "/last"] = RL.TS;
-    const info = { title: t.slice(0, 80), artist: a.slice(0, 80), src: song.src, firstAt: RL.TS };
-    if (song.url) info.url = song.url;
-    if (song.art) info.art = song.art;
-    if (nm) info.firstName = nm;
-    const P = "people/" + uid + "/";
     if (contact) {
       if (contact.ig) up[P + "ig"] = contact.ig;
       if (contact.phone) up[P + "phone"] = contact.phone;
@@ -242,56 +258,79 @@
     }
     if (!me || !me.createdAt) up[P + "createdAt"] = RL.TS;
     if (nm && (!me || !me.name) && !(contact && contact.name)) up[P + "name"] = nm;
-    up[P + "history/" + night + "/" + key] = { title: t.slice(0, 80), artist: a.slice(0, 80), at: RL.TS };
+    up[P + "history/" + night + "/" + key] = { title: s.title.slice(0, 80), artist: s.artist.slice(0, 80), at: RL.TS };
     up[P + "updatedAt"] = RL.TS;
+    const info = { title: s.title.slice(0, 80), artist: s.artist.slice(0, 80), src: s.src, firstAt: RL.TS };
+    if (s.url) info.url = s.url;
+    if (s.art) info.art = s.art;
+    if (nm) info.firstName = nm;
 
-    sendBtn.disabled = true; say("Sending…");
+    say("Sending…");
     try {
       const hasInfo = (await RL.db.ref(base + "songs/" + key + "/info").once("value")).exists();
-      if (!hasInfo) up[base + "songs/" + key + "/info"] = info;
+      if (!hasInfo && !isMeToo) up[base + "songs/" + key + "/info"] = info;
       try { await RL.db.ref().update(up); }
       catch (e) {
-        if (hasInfo) throw e;
+        if (hasInfo || isMeToo) throw e;
         delete up[base + "songs/" + key + "/info"]; // someone else added it at the same moment
         await RL.db.ref().update(up);
       }
       lastSent = Date.now();
-      if (!isMeToo) { unpick(); q.value = ""; results.replaceChildren(); }
-      const count = ((existing && existing.count) || 0) + 1;
-      const next = RL.nextTier(count);
-      say("Request in. " + count + (count === 1 ? " person wants" : " people want") + " it." + (next ? " " + (next.n - count) + " more to “" + next.label + "”." : ""), "ok");
-      cta.hidden = false;
-      return true;
+      result = { count: ((existing && existing.count) || 0) + 1 };
+      go("done");
     } catch (e) {
       say("Couldn't send that. Wait a few seconds and try again.", "err");
-      return false;
-    } finally { sendBtn.disabled = !picked; }
+    }
   }
 
-  function render() {
+  async function share() {
+    const url = location.origin + location.pathname;
+    const text = "Back my request on The Request Line: " + song.title + " by " + song.artist;
+    try {
+      if (navigator.share) await navigator.share({ title: "The Request Line", text, url });
+      else { await navigator.clipboard.writeText(text + " " + url); say("Link copied. Send it to your people.", "ok"); }
+    } catch (e) {}
+  }
+
+  async function emailLink() {
+    const em = suEmail.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return say("Check the email address.", "err");
+    say("Sending…");
+    try { await RL.sendEmailLink(em); say("Check your email and tap the link on this phone.", "ok"); }
+    catch (e) { say("Couldn't send the email. Try again in a minute.", "err"); }
+  }
+
+  // ---------- live list ----------
+  function renderList() {
     closed.hidden = !!board.settings.open;
-    form.hidden = !board.settings.open;
+    stage.hidden = !board.settings.open && step === "intro";
+    if (step === "intro") drawStage();
     const songs = board.songs.filter((s) => !s.state.hidden && !s.state.played).slice(0, 15);
     list.replaceChildren(...(songs.length ? songs.map((s) => {
-      const t = RL.tier(s.count);
-      const mine = uid && s.voters[uid];
+      const t = RL.tier(s.count), mine = uid && s.voters[uid];
       return h("div", { class: "song" },
         h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "a" }, s.artist)),
-        h("button", { class: "small", disabled: !!mine || !board.settings.open, onclick: () => submit(s, true) }, mine ? "Requested" : "Me too"),
+        h("button", { type: "button", class: "small", disabled: !!mine || !board.settings.open, onclick: () => meToo(s) }, mine ? "Requested" : "Me too"),
         h("div", { class: "meter" }, h("i", { style: "width:" + Math.min(100, (s.count / 50) * 100) + "%" })),
         h("div", { class: "meta" }, h("span", { class: "count" }, s.count + (s.count === 1 ? " request" : " requests")), t && h("span", { class: "tag " + t.cls }, t.label)));
-    }) : [h("p", { class: "muted", style: "margin:0" }, "No requests yet. Be the first.")]));
+    }) : [h("p", { class: "muted small" }, "No requests yet. Be the first.")]));
+  }
+  function drawAcct() {
+    const u = RL.auth.currentUser;
+    acct.replaceChildren(signedIn
+      ? h("span", {}, "Signed in" + (u && u.email ? " as " + u.email : "") + " · ", h("a", { href: "me" }, "My requests"))
+      : h("span", {}, h("a", { href: "me" }, "My requests"), " · ", h("a", { href: "me" }, "Sign in")));
   }
 
-  app.replaceChildren(acct, closed, form, signupBox, listCard);
+  how.hidden = true;
+  app.replaceChildren(acct, closed, stage, listCard);
+  drawStage();
 
   RL.ready().then((u) => { if (!u) RL.auth.signInAnonymously().catch(() => say("Couldn't connect. Refresh the page.", "err")); });
   RL.auth.onAuthStateChanged((u) => {
     uid = u ? u.uid : null;
     signedIn = !!(u && !u.isAnonymous);
-    acct.replaceChildren(signedIn
-      ? h("span", {}, "Signed in" + (u.email ? " as " + u.email : "") + " · ", h("a", { href: "me" }, "My requests"))
-      : h("span", {}, h("a", { href: "me" }, "My requests"), " · ", h("a", { href: "me" }, "Sign in")));
+    drawAcct();
     if (meOff) meOff();
     me = null;
     if (uid) {
@@ -299,13 +338,13 @@
       r.on("value", f, () => {});
       meOff = () => r.off("value", f);
     }
-    render();
+    renderList();
   });
   RL.watchCurrent((ev) => {
     if (stop) stop();
     night = ev;
-    if (!ev) { board = { settings: {}, songs: [] }; render(); return; }
-    stop = RL.watchNight(ev, (b) => { board = b; render(); });
+    if (!ev) { board = { settings: {}, songs: [] }; renderList(); return; }
+    stop = RL.watchNight(ev, (b) => { board = b; renderList(); });
   });
 })();
 </script>

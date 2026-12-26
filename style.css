@@ -77,3 +77,49 @@ label.check input { width: 20px; height: 20px; accent-color: var(--red); flex: n
 a.back { text-decoration: none; }
 .evname { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
 .or { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; }
+
+/* ---------- Guest flow: one question per screen ---------- */
+.stage { gap: 14px; scroll-margin-top: 12px; }
+.stage.enter { animation: rl-in .28s ease-out; }
+@keyframes rl-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .stage.enter { animation: none; } }
+.steps { display: flex; gap: 6px; font: 500 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--line-hi); }
+.steps span { flex: 1; padding-top: 6px; border-top: 3px solid var(--line); }
+.steps span.past { color: var(--muted); border-color: var(--red-soft); }
+.steps span.on { color: var(--fg); border-color: var(--red); }
+h2.ask { font-size: 30px; line-height: 1; }
+input.big { font-size: 20px; padding: 14px; }
+button.back { justify-self: start; background: none; border: 0; padding: 0; color: var(--muted); font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+button.back:hover { color: var(--fg); }
+button.textbtn { background: none; border: 0; padding: 4px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font: 400 14px var(--body); justify-self: center; }
+button.textbtn:hover { color: var(--fg); }
+button.song.pick { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; grid-template-columns: 44px 1fr auto; }
+button.song.pick:hover, button.song.pick:focus-visible { border-color: var(--fg); }
+.chev { font-size: 22px; color: var(--muted); }
+.tile { display: grid; gap: 4px; text-align: left; padding: 18px 16px; background: var(--panel-2); border: 1px solid var(--line-hi); border-radius: 10px; }
+.tile b { font-family: var(--display); font-weight: 400; font-size: 24px; text-transform: uppercase; letter-spacing: .03em; }
+.tile span { color: var(--muted); font-weight: 400; }
+.tile:first-of-type { border-color: var(--red); }
+.hero { display: grid; justify-items: center; text-align: center; gap: 6px; }
+.hero .t { font-family: var(--display); font-size: 28px; line-height: 1.05; text-transform: uppercase; }
+.hero .a { color: var(--muted); font-size: 16px; }
+.hero .src { font: 500 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--line-hi); }
+.art.big { width: 180px; height: 180px; border-radius: 10px; box-shadow: 0 12px 40px #000a; }
+.hero.small { grid-template-columns: 44px 1fr; justify-items: start; text-align: left; align-items: center; gap: 12px; }
+.hero.small .t { font-family: var(--body); font-size: 16px; font-weight: 600; text-transform: none; }
+.sent { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.tick { width: 56px; height: 56px; border-radius: 50%; background: var(--red); color: #fff; display: grid; place-items: center; font-size: 30px; }
+.stage.enter .tick { animation: rl-pop .4s ease-out; }
+@keyframes rl-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.12); } 100% { transform: none; } }
+.center { text-align: center; margin: 0; }
+.tiny { font-size: 12px; margin: 0; text-align: center; }
+.signup { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line-hi); border-radius: 10px; }
+button.google { background: #fff; color: #111; border-color: #fff; font-weight: 600; padding: 12px; }
+.linkrow { display: grid; gap: 8px; }
+.center a { color: var(--fg); font-weight: 600; }
+/* Intro screen */
+.live { display: inline-flex; align-items: center; gap: 8px; font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--green); }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 #4fbf7a88; animation: rl-pulse 1.6s infinite; }
+@keyframes rl-pulse { 70% { box-shadow: 0 0 0 8px #4fbf7a00; } 100% { box-shadow: 0 0 0 0 #4fbf7a00; } }
+@media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
+.lede { margin: 0; font-size: 17px; line-height: 1.4; }
